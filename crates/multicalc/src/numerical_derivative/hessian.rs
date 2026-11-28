@@ -102,12 +102,30 @@ impl<D: DerivatorMultiVariable> Hessian<D> {
     /// is `d²(function)/d(variable i) d(variable j)`. Only the upper triangle and diagonal
     /// are evaluated; the rest is mirrored, relying on the symmetry of the Hessian.
     ///
-    ///# Arguments
+    /// # Arguments
     /// * `function` - the scalar function to differentiate.
     /// * `vector_of_points` - the point at which the derivatives are taken.
     ///
     /// # Errors
     /// [`DiffError::StepSizeZero`] if the derivator's step size is zero.
+    ///
+    /// # Examples
+    /// ```
+    /// use multicalc::numerical_derivative::Hessian;
+    /// use multicalc::scalar::constant;
+    /// use multicalc::scalar_fn;
+    ///
+    /// // f(x, y) = y*sin(x) + 2*x*e^y
+    /// let function =
+    ///     scalar_fn!(|args: &[f64; 2]| args[1] * args[0].sin() + constant(2.0) * args[0] * args[1].exp());
+    ///
+    /// let hessian: Hessian = Hessian::default();
+    /// let result = hessian.evaluate_on_heap(&function, &[1.0, 2.0]).unwrap();
+    ///
+    /// // d²f/dx dy = cos(x) + 2*e^y, and the matrix is symmetric
+    /// assert!(f64::abs(result[0][1] - (f64::cos(1.0) + 2.0 * f64::exp(2.0))) < 1e-12);
+    /// assert_eq!(result[0][1], result[1][0]);
+    /// ```
     #[cfg(feature = "alloc")]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     pub fn evaluate_on_heap<F: ScalarFnN<NUM_VARS>, const NUM_VARS: usize>(
