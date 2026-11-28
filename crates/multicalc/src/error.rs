@@ -165,6 +165,9 @@ pub enum EstimationError {
     InvalidTuning,
     /// A measurement model was asked to read a state component that does not exist.
     StateIndexOutOfRange,
+    /// The normalized innovation squared was above the innovation gate. The state and the
+    /// covariance did not change.
+    MeasurementRejected,
 }
 
 /// Errors from the signal-processing module (filters, smoothers, and signal conditioning).
@@ -195,6 +198,8 @@ pub enum SignalError {
     PolynomialOrderTooHigh,
     /// A cascade section index was past the end of the cascade.
     SectionIndexOutOfRange,
+    /// The filter weights put a pole on or outside the unit circle.
+    UnstableCoefficients,
     /// A linear-algebra step inside a filter's setup failed.
     Linalg(LinalgError),
 }
@@ -259,7 +264,7 @@ pub enum ControlError {
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub enum DynamicsError {
-    /// A mass, inertia, or gravity value was infinite or NaN.
+    /// A dynamics input was infinite or NaN.
     NonFinite,
     /// A rotational inertia was not positive definite.
     NonPositiveInertia,
@@ -279,6 +284,10 @@ pub enum DynamicsError {
     Kinematics(KinematicsError),
     /// The rotational inertia could not be inverted.
     Linalg(LinalgError),
+    /// An observer gain was zero or negative.
+    NonPositiveGain,
+    /// A timestep was zero or negative.
+    NonPositiveTimestep,
 }
 
 /// Errors from the plant module (actuator models and sharing a command out across actuators).
@@ -800,6 +809,9 @@ impl core::fmt::Display for EstimationError {
             EstimationError::StateIndexOutOfRange => {
                 f.write_str("measurement model refers to a state component that does not exist")
             }
+            EstimationError::MeasurementRejected => {
+                f.write_str("measurement rejected by the innovation gate")
+            }
         }
     }
 }
@@ -830,6 +842,9 @@ impl core::fmt::Display for SignalError {
             }
             SignalError::SectionIndexOutOfRange => {
                 f.write_str("cascade section index out of range")
+            }
+            SignalError::UnstableCoefficients => {
+                f.write_str("filter weights put a pole on or outside the unit circle")
             }
             SignalError::Linalg(err) => write!(f, "filter setup failed: {err}"),
         }
@@ -895,7 +910,7 @@ impl core::fmt::Display for ControlError {
 impl core::fmt::Display for DynamicsError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            DynamicsError::NonFinite => f.write_str("body property was not finite"),
+            DynamicsError::NonFinite => f.write_str("a dynamics input was not finite"),
             DynamicsError::NonPositiveInertia => {
                 f.write_str("rotational inertia is not positive definite")
             }
@@ -918,6 +933,10 @@ impl core::fmt::Display for DynamicsError {
             DynamicsError::Linalg(err) => {
                 write!(f, "rotational inertia could not be inverted: {err}")
             }
+            DynamicsError::NonPositiveGain => {
+                f.write_str("observer gain must be strictly positive")
+            }
+            DynamicsError::NonPositiveTimestep => f.write_str("timestep must be strictly positive"),
         }
     }
 }
