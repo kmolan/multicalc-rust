@@ -8,7 +8,7 @@ mismatch is a compile error. Indexing (`v[i]`, `m[(r, c)]`) panics out of range,
 | Entry point | Result | Method |
 |---|---|---|
 | `Matrix::lu_decompose` | `LuDecomposition`: `solve`, `determinant`, `inverse` | Doolittle LU, partial pivoting |
-| `Matrix::cholesky` | `Cholesky`: `solve`, `determinant`, `inverse` | Cholesky–Banachiewicz, faster than LU; symmetric positive-definite only |
+| `Matrix::cholesky` | `Cholesky`: `solve`, `determinant`, `log_determinant`, `inverse` | Cholesky–Banachiewicz, faster than LU; symmetric positive-definite only |
 | `PivotedQr::decompose` | `PivotedQr`: `solve_least_squares` | Column-pivoted Householder QR |
 | `Matrix::svd` | `Svd`: `singular_values`, `rank`, `condition_number`, `pseudo_inverse`, minimum-norm `solve` | One-sided Jacobi, `M ≥ N` |
 | `Matrix::symmetric_eigendecomposition` | `SymmetricEigendecomposition`: `eigenvalues` (largest first), `eigenvectors`, `determinant`, `condition_number`, `is_positive_definite`, `clamped` | Jacobi rotations |

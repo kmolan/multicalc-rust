@@ -23,6 +23,8 @@ in a measurement and shrinks `P`.
   chi-square quantile for `MEASUREMENT_DIMENSION` degrees of freedom, for example `9.0` for one
   degree at 99.73 %.
 - `innovation` / `innovation_covariance` / `normalized_innovation_squared`: for measurement gating.
+- `log_likelihood`: the Gaussian log-likelihood of the last measurement, to compare models or
+  tunings on the same data.
 - `set_state_transition`, `set_process_noise`, `set_measurement_model`, `set_measurement_noise`: for
   a time-varying model, for example a variable timestep.
 
@@ -58,6 +60,7 @@ assert_eq!(result, Err(multicalc::error::EstimationError::MeasurementRejected));
 assert_eq!(gated.state(), initial_state);
 let normalized_innovation = gated.normalized_innovation_squared().unwrap();
 assert!(normalized_innovation > 9.0);
+assert!(gated.log_likelihood().unwrap() < filter.log_likelihood().unwrap());
 ```
 
 The Joseph form `P = (I − K·H)·P·(I − K·H)ᵀ + K·R·Kᵀ` keeps `P` symmetric positive definite by
@@ -90,8 +93,8 @@ by hand.**
 - `update_with_residual(&measurement_model, residual)`: `update` with a caller-formed residual.
   Use it when a measurement component is an angle, because plain subtraction is wrong across the ±π
   wrap. Only the caller knows which components are angular.
-- `with_innovation_gate`, `CovarianceUpdate`, the accessors and `normalized_innovation_squared` are
-  the same as on the linear filter.
+- `with_innovation_gate`, `CovarianceUpdate`, the accessors, `normalized_innovation_squared` and
+  `log_likelihood` are the same as on the linear filter.
 
 `predict` evaluates and differentiates a caller model, so it returns a `Result`. Every step checks
 for non-finite values: `predict` returns `EstimationError::NonFinite` for a non-finite propagated

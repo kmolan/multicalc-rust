@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Log-likelihood on the Kalman filters.** `KalmanFilter::log_likelihood` and
+  `ExtendedKalmanFilter::log_likelihood` give the Gaussian log-likelihood of the last measurement,
+  `−½·(yᵀ·S⁻¹·y + ln det S + m·ln 2π)`, to compare models or tunings on the same data.
+  `Cholesky::log_determinant` gives `ln det A` as a sum of logarithms, so it does not overflow or
+  underflow where `determinant` would. @Thiago316316 (#211)
+
 ## [0.11.0] - 2026-11-24
 
 This is the robot-arm release. RNEA, CRBA and ABA agree with Pinocchio to `1e-10` on three

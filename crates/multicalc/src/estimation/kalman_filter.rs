@@ -371,6 +371,38 @@ impl<const STATE_DIMENSION: usize, const MEASUREMENT_DIMENSION: usize, T: Numeri
         self.innovation_covariance
     }
 
+    /// The Gaussian log-likelihood of the measurement from the last update,
+    /// `−½·(yᵀ·S⁻¹·y + ln det S + m·ln 2π)` for the innovation `y`, its covariance `S`, and `m`
+    /// measurements.
+    ///
+    /// Returns [`NotPositiveDefinite`](EstimationError::NotPositiveDefinite) if the innovation
+    /// covariance cannot be factorized, including before the first update, when it is zero.
+    ///
+    /// # Examples
+    /// ```
+    /// use multicalc::estimation::{KalmanFilter, KalmanModel};
+    /// use multicalc::linear_algebra::{Matrix, Vector};
+    /// # fn main() -> Result<(), multicalc::error::EstimationError> {
+    /// let model = KalmanModel {
+    ///     state_transition: Matrix::new([[1.0, 1.0], [0.0, 1.0]]),
+    ///     measurement_model: Matrix::new([[1.0, 0.0]]),
+    ///     process_noise: Matrix::zeros(),
+    ///     measurement_noise: Matrix::new([[1.0]]),
+    /// };
+    /// let mut filter = KalmanFilter::new(Vector::new([0.0, 0.0]), Matrix::identity(), model);
+    /// filter.predict();
+    /// filter.update(Vector::new([0.5]))?;
+    ///
+    /// // The innovation is 0.5 with variance 3.
+    /// let expected = -0.5 * (0.25 / 3.0 + 3.0_f64.ln() + core::f64::consts::TAU.ln());
+    /// assert!((filter.log_likelihood()? - expected).abs() < 1e-12);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn log_likelihood(&self) -> Result<T, EstimationError> {
+        gaussian_log_likelihood(self.innovation, self.innovation_covariance)
+    }
+
     /// `yᵀ·S⁻¹·y` for the last update — the innovation weighted by its own covariance.
     ///
     /// Returns [`NotPositiveDefinite`](EstimationError::NotPositiveDefinite) if the innovation
@@ -383,4 +415,21 @@ impl<const STATE_DIMENSION: usize, const MEASUREMENT_DIMENSION: usize, T: Numeri
             .solve(self.innovation);
         Ok(self.innovation.dot(weighted))
     }
+}
+
+/// The Gaussian log-likelihood of an innovation under its covariance, shared by the Kalman filters.
+pub(crate) fn gaussian_log_likelihood<const MEASUREMENT_DIMENSION: usize, T: Numeric>(
+    innovation: Vector<MEASUREMENT_DIMENSION, T>,
+    innovation_covariance: Matrix<MEASUREMENT_DIMENSION, MEASUREMENT_DIMENSION, T>,
+) -> Result<T, EstimationError> {
+    let cholesky = innovation_covariance
+        .cholesky()
+        .map_err(|_| EstimationError::NotPositiveDefinite)?;
+
+    let normalized_innovation_squared = innovation.dot(cholesky.solve(innovation));
+    let log_determinant = cholesky.log_determinant();
+    let measurement_dimension = T::from_f64(MEASUREMENT_DIMENSION as f64);
+    let log_normalization = measurement_dimension * T::TWO_PI.log();
+
+    Ok(-(normalized_innovation_squared + log_determinant + log_normalization) / T::TWO)
 }
