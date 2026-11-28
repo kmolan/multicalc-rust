@@ -20,6 +20,7 @@
 
 use crate::error::EstimationError;
 use crate::estimation::CovarianceUpdate;
+use crate::estimation::kalman_filter::gaussian_log_likelihood;
 use crate::linear_algebra::{Matrix, Vector};
 use crate::numerical_derivative::AutoDiffMulti;
 use crate::numerical_derivative::DerivatorMultiVariable;
@@ -474,23 +475,49 @@ where
         self.innovation_covariance
     }
 
-    /// The Gaussian log-likelihood of the measurement from the last update.
+    /// The Gaussian log-likelihood of the measurement from the last update,
+    /// `−½·(yᵀ·S⁻¹·y + ln det S + m·ln 2π)` for the innovation `y`, its covariance `S`, and `m`
+    /// measurements.
     ///
-    /// Returns `NotPositiveDefinite` if the innovation covariance cannot
-    /// be factorized, including before the first update.
+    /// Returns [`NotPositiveDefinite`](EstimationError::NotPositiveDefinite) if the innovation
+    /// covariance cannot be factorized, including before the first update, when it is zero.
+    ///
+    /// # Examples
+    /// ```
+    /// use multicalc::estimation::ExtendedKalmanFilter;
+    /// use multicalc::linear_algebra::{Matrix, Vector};
+    /// use multicalc::scalar::{Numeric, VectorFn};
+    /// # fn main() -> Result<(), multicalc::error::EstimationError> {
+    /// struct ConstantVelocity;
+    /// impl VectorFn<2, 2> for ConstantVelocity {
+    ///     fn eval<S: Numeric>(&self, state: &[S; 2]) -> [S; 2] {
+    ///         [state[0] + state[1], state[1]]
+    ///     }
+    /// }
+    /// struct Position;
+    /// impl VectorFn<2, 1> for Position {
+    ///     fn eval<S: Numeric>(&self, state: &[S; 2]) -> [S; 1] {
+    ///         [state[0]]
+    ///     }
+    /// }
+    ///
+    /// let mut filter = ExtendedKalmanFilter::<2, 1>::new(
+    ///     Vector::new([0.0, 0.0]),
+    ///     Matrix::identity(),
+    ///     Matrix::zeros(),
+    ///     Matrix::new([[1.0]]),
+    /// );
+    /// filter.predict(&ConstantVelocity)?;
+    /// filter.update(&Position, Vector::new([0.5]))?;
+    ///
+    /// // The innovation is 0.5 with variance 3.
+    /// let expected = -0.5 * (0.25 / 3.0 + 3.0_f64.ln() + core::f64::consts::TAU.ln());
+    /// assert!((filter.log_likelihood()? - expected).abs() < 1e-12);
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn log_likelihood(&self) -> Result<T, EstimationError> {
-        let cholesky = self
-            .innovation_covariance
-            .cholesky()
-            .map_err(|_| EstimationError::NotPositiveDefinite)?;
-
-        let weighted = cholesky.solve(self.innovation);
-        let nis = self.innovation.dot(weighted);
-        let log_det = cholesky.log_determinant();
-        let measurement_dim = T::from_f64(MEASUREMENT_DIMENSION as f64);
-        let log_normalization = measurement_dim * T::TWO_PI.log();
-
-        Ok((T::ZERO - (nis + log_det + log_normalization)) / T::TWO)
+        gaussian_log_likelihood(self.innovation, self.innovation_covariance)
     }
 
     /// `yᵀ·S⁻¹·y` for the last update — the innovation weighted by its own covariance.
