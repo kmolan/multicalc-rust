@@ -206,6 +206,28 @@ fn unicycle_predict_matches_hand_computation() {
     );
 }
 
+/// `set_model` replaces both noises and `set_covariance` the covariance; the state is kept.
+#[test]
+fn set_model_and_set_covariance_replace_what_they_name() {
+    let mut filter = ExtendedKalmanFilter::<2, 1>::new(
+        Vector::new([1.0, 2.0]),
+        Matrix::identity(),
+        Matrix::zeros(),
+        Matrix::new([[1.0]]),
+    );
+
+    let process_noise = Matrix::new([[0.2, 0.0], [0.0, 0.3]]);
+    let measurement_noise = Matrix::new([[0.5]]);
+    let covariance = Matrix::new([[4.0, 1.0], [1.0, 2.0]]);
+    filter.set_model(process_noise, measurement_noise);
+    filter.set_covariance(covariance);
+
+    assert_eq!(filter.process_noise(), process_noise);
+    assert_eq!(filter.measurement_noise(), measurement_noise);
+    assert_eq!(filter.covariance(), covariance);
+    assert_eq!(filter.state(), Vector::new([1.0, 2.0]));
+}
+
 // ----- Properties -----
 
 proptest! {
