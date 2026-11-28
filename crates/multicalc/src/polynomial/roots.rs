@@ -278,46 +278,77 @@ impl<T: Numeric> Polynomial<5, T> {
 
         let mut roots = RealRoots::new();
         if reduced_linear == T::ZERO {
-            // Only even powers are left, so solve for y² and take both square roots of each answer.
-            let squares = Polynomial::<3, T>::new([reduced_constant, reduced_quadratic, T::ONE])
-                .real_roots()?;
-            for square in squares.as_slice() {
-                if *square >= T::ZERO {
-                    let root = square.sqrt();
-                    roots.push(root + slide);
-                    roots.push(-root + slide);
-                }
-            }
+            push_biquadratic_roots(reduced_quadratic, reduced_constant, slide, &mut roots)?;
         } else {
-            // The quartic splits into two quadratics once this helper cubic is solved. Its lowest
-            // coefficient is negative, so it always has a positive root, and the largest root is
-            // the one that works.
-            let helper = Polynomial::<4, T>::new([
+            // The resolvent `8m³ + 8p·m² + (2p² − 8r)·m − q² = 0` has a positive root, and the
+            // largest root splits the quartic into two quadratics.
+            let resolvent = Polynomial::<4, T>::new([
                 -reduced_linear * reduced_linear,
                 T::TWO * reduced_quadratic * reduced_quadratic - eight * reduced_constant,
                 eight * reduced_quadratic,
                 eight,
-            ])
-            .real_roots()?;
-            let largest = helper.as_slice().last().copied().unwrap_or(T::ZERO);
+            ]);
+            let mut largest = resolvent
+                .real_roots()?
+                .as_slice()
+                .last()
+                .copied()
+                .unwrap_or(T::ZERO);
+            // The closed-form cubic gives a small root with an absolute error of about ε times the
+            // coefficients. Newton steps restore its relative accuracy.
+            let resolvent_slope = resolvent.derivative();
+            for _ in 0..2 {
+                let value = resolvent.evaluate(largest);
+                let slope = resolvent_slope.evaluate(largest);
+                if slope == T::ZERO {
+                    break;
+                }
+                let candidate = largest - value / slope;
+                if resolvent.evaluate(candidate).abs() >= value.abs() {
+                    break;
+                }
+                largest = candidate;
+            }
 
             let separation = (T::TWO * largest).sqrt();
-            let shared = reduced_quadratic * T::HALF + largest;
             let apart = reduced_linear / (T::TWO * separation);
-
-            for factor in [
-                Polynomial::<3, T>::new([shared + apart, -separation, T::ONE]),
-                Polynomial::<3, T>::new([shared - apart, separation, T::ONE]),
-            ] {
-                let factor_roots = factor.real_roots()?;
-                for root in factor_roots.as_slice() {
-                    roots.push(*root + slide);
+            if largest > T::ZERO && apart.is_finite() {
+                let shared = reduced_quadratic * T::HALF + largest;
+                for factor in [
+                    Polynomial::<3, T>::new([shared + apart, -separation, T::ONE]),
+                    Polynomial::<3, T>::new([shared - apart, separation, T::ONE]),
+                ] {
+                    let factor_roots = factor.real_roots()?;
+                    for root in factor_roots.as_slice() {
+                        roots.push(*root + slide);
+                    }
                 }
+            } else {
+                // `q²` underflowed, so `y⁴ + p·y² + r` stands for the quartic.
+                push_biquadratic_roots(reduced_quadratic, reduced_constant, slide, &mut roots)?;
             }
         }
         roots.sort_ascending();
         Ok(roots)
     }
+}
+
+/// Pushes the real roots of `y⁴ + quadratic·y² + constant`, shifted by `slide`.
+fn push_biquadratic_roots<T: Numeric>(
+    quadratic: T,
+    constant: T,
+    slide: T,
+    roots: &mut RealRoots<4, T>,
+) -> Result<(), PolynomialError> {
+    let squares = Polynomial::<3, T>::new([constant, quadratic, T::ONE]).real_roots()?;
+    for square in squares.as_slice() {
+        if *square >= T::ZERO {
+            let root = square.sqrt();
+            roots.push(root + slide);
+            roots.push(-root + slide);
+        }
+    }
+    Ok(())
 }
 
 /// What is left of `dividend` after taking out as many copies of `divisor` as fit.
@@ -360,6 +391,31 @@ fn add_range<T: Numeric>(pending: &mut [(T, T)], length: &mut usize, range: (T, 
         *slot = range;
         *length += 1;
     }
+}
+
+/// A positive rescaling preserves every sign used by Sturm's theorem while keeping the next
+/// division and the derivative away from the scalar's overflow and underflow limits.
+fn normalized_chain_entry<const COEFFICIENT_COUNT: usize, T: Numeric>(
+    polynomial: Polynomial<COEFFICIENT_COUNT, T>,
+) -> Result<Polynomial<COEFFICIENT_COUNT, T>, PolynomialError> {
+    if !polynomial.is_finite() {
+        return Err(PolynomialError::NonFinite);
+    }
+    let scale = polynomial
+        .coefficients()
+        .iter()
+        .fold(T::ZERO, |largest, coefficient| {
+            largest.max(coefficient.abs())
+        });
+    if scale == T::ZERO {
+        return Ok(polynomial);
+    }
+    // Divide directly: the reciprocal of a small, finite scale can itself overflow.
+    Ok(Polynomial::new(
+        polynomial
+            .coefficients()
+            .map(|coefficient| coefficient / scale),
+    ))
 }
 
 /// How many times the chain's values change sign at `point`, skipping any that land exactly on zero.
@@ -420,7 +476,8 @@ impl<const COEFFICIENT_COUNT: usize, T: Numeric> Polynomial<COEFFICIENT_COUNT, T
     ///
     /// It starts with the polynomial and its derivative, and each one after that is what is left of
     /// the pair before it, negated. Every entry has a lower degree than the one before, so the
-    /// chain always finishes within `COEFFICIENT_COUNT` entries.
+    /// chain always finishes within `COEFFICIENT_COUNT` entries. Each entry is divided by its
+    /// largest coefficient magnitude, a positive factor that leaves the sign changes untouched.
     fn root_counting_chain(
         &self,
     ) -> Result<([Polynomial<COEFFICIENT_COUNT, T>; COEFFICIENT_COUNT], usize), PolynomialError>
@@ -435,19 +492,20 @@ impl<const COEFFICIENT_COUNT: usize, T: Numeric> Polynomial<COEFFICIENT_COUNT, T
         let mut chain = [Polynomial::<COEFFICIENT_COUNT, T>::zeros(); COEFFICIENT_COUNT];
         let mut length = 0;
         // The polynomial itself starts the chain.
+        let first = normalized_chain_entry(*self)?;
         if let Some(slot) = chain.get_mut(0) {
-            *slot = *self;
+            *slot = first;
             length = 1;
         }
         // Its derivative comes next, unless it is a flat line with nothing to differentiate.
         if degree >= 1
             && let Some(slot) = chain.get_mut(1)
         {
-            *slot = self.derivative();
+            *slot = normalized_chain_entry(first.derivative())?;
             length = 2;
         }
 
-        while length < COEFFICIENT_COUNT {
+        while length >= 2 && length < COEFFICIENT_COUNT {
             // Each new entry is what is left over from dividing the two before it, with the sign
             // turned around.
             let previous = chain.get(length - 2).copied().unwrap_or_default();
@@ -460,7 +518,7 @@ impl<const COEFFICIENT_COUNT: usize, T: Numeric> Polynomial<COEFFICIENT_COUNT, T
                 break;
             }
             if let Some(slot) = chain.get_mut(length) {
-                *slot = -next;
+                *slot = normalized_chain_entry(-next)?;
             }
             length += 1;
         }

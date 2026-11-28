@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>multicalc · Robotics for microcontrollers</title>
+<meta name="description" content="Robotics for microcontrollers. Sense, plan, estimate and control in no_std Rust in one integrated package. Tested on real hardware.">
+<meta property="og:title" content="multicalc">
+<meta property="og:description" content="Robotics for microcontrollers. Sense, plan, estimate and control in no_std Rust. Tested on real hardware.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: dark;
+  --surface-0: #0c0d0f;
+  --surface-1: #131417;
+  --surface-2: #1a1b1f;
+  --line: #24262b;
+  --grid: #202226;
+  --text-primary: #f0efec;
+  --text-secondary: #b4b3ad;
+  --text-muted: #7c7d80;
+  --accent: #e8683a;
+  --good: #0ca30c;
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--surface-0);
+  color: var(--text-primary);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; text-decoration: none; }
+.wrap { max-width: 1160px; margin: 0 auto; padding: 0 16px; }
+@media (min-width: 720px) { .wrap { padding: 0 32px; } }
+
+/* nav */
+nav {
+  position: sticky; top: 0; z-index: 10;
+  background: color-mix(in srgb, var(--surface-0) 82%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--line);
+}
+nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 56px; }
+.brand { font-family: var(--mono); font-weight: 500; letter-spacing: -0.02em; }
+.brand b { color: var(--accent); font-weight: 500; }
+nav ul { display: flex; gap: 22px; list-style: none; margin: 0; padding: 0; font-size: 14px; color: var(--text-secondary); }
+nav ul a:hover { color: var(--text-primary); }
+@media (max-width: 720px) { nav ul li.hide-sm { display: none; } }
+
+/* hero */
+.hero { padding: 72px 0 40px; text-align: center; position: relative; overflow: hidden; }
+.hero::before {
+  content: ""; position: absolute; inset: -40% -10% auto; height: 520px;
+  background: radial-gradient(closest-side, rgba(232,104,58,0.16), transparent 70%);
+  pointer-events: none;
+}
+.pill {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 13px; color: var(--text-secondary);
+  border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px 5px 8px;
+  background: var(--surface-1);
+}
+.pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 3px rgba(12,163,12,0.2); }
+h1 {
+  font-size: clamp(40px, 7.5vw, 84px); line-height: 1.02; letter-spacing: -0.045em;
+  font-weight: 800; margin: 22px 0 16px;
+}
+h1 .soft { color: var(--text-muted); }
+.lede { font-size: clamp(16px, 2.2vw, 19px); color: var(--text-secondary); max-width: 640px; margin: 0 auto; text-wrap: balance; }
+.cta { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.cta.left { justify-content: flex-start; }
+.hero .cta { margin-top: 28px; }
+.btn {
+  display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px;
+  padding: 11px 18px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-1);
+  transition: border-color .15s, background .15s;
+}
+.btn:hover { border-color: #3a3d44; background: var(--surface-2); }
+.btn.primary { background: var(--text-primary); color: var(--surface-0); border-color: var(--text-primary); }
+.btn.primary:hover { background: #fff; }
+.btn code { font-family: var(--mono); font-weight: 500; font-size: 14px; }
+.lede code { font-family: var(--mono); font-size: 0.9em; }
+.trio { display: grid; grid-template-columns: 1fr; gap: 12px; margin: 48px auto 0; max-width: 1080px; }
+@media (min-width: 760px) { .trio { grid-template-columns: repeat(3, 1fr); } }
+.trio figure { margin: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #000; }
+.trio img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.trio figcaption { padding: 10px 12px; font-size: 13px; color: var(--text-secondary); background: var(--surface-1); text-align: left; }
+
+
+/* stats */
+.stats {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px;
+  background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+  margin: 56px 0 0;
+}
+@media (min-width: 720px) { .stats { grid-template-columns: repeat(4, 1fr); } }
+.stat { background: var(--surface-1); padding: 22px 20px; }
+.stat .v { font-size: 34px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stat .v small { font-size: 18px; font-weight: 600; color: var(--text-secondary); margin-left: 2px; }
+.stat .l { font-size: 13px; color: var(--text-muted); margin-top: 6px; }
+
+/* sections */
+section { padding: 96px 0 0; }
+.kicker { font-family: var(--mono); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
+h2 { font-size: clamp(28px, 4.2vw, 44px); letter-spacing: -0.035em; line-height: 1.08; margin: 10px 0 10px; font-weight: 700; }
+.sub { color: var(--text-secondary); margin: 0 0 32px; max-width: 680px; }
+
+.card { background: var(--surface-1); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+.card h3 { font-size: 15px; margin: 0 0 2px; font-weight: 600; }
+.card .note { font-size: 13px; color: var(--text-muted); margin: 0 0 14px; }
+.note-line { color: var(--text-secondary); font-size: 14px; margin: 16px 0 0; max-width: 760px; }
+.note-line code { font-family: var(--mono); font-size: 0.9em; }
+.subhead { font-size: 22px; letter-spacing: -0.02em; margin: 56px 0 8px; font-weight: 700; }
+h2 code { font-family: var(--mono); font-size: 0.85em; font-weight: 500; }
+.badges { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 20px; }
+.badges img { display: block; height: 20px; }
+
+/* demos */
+.demos { display: grid; grid-template-columns: 1fr; gap: 16px; }
+@media (min-width: 760px) { .demos { grid-template-columns: 1fr 1fr; } }
+.demo { background: var(--surface-1); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.demo .media { aspect-ratio: 2 / 1.08; background: #000; overflow: hidden; }
+.demo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.demo .meta { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; padding: 16px 18px 18px; }
+.demo .meta > div:first-child { min-width: 0; }
+.demo .name { font-family: var(--mono); font-size: 13px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.demo .modules { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.demo .metric { text-align: right; }
+.demo .metric .v { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
+.demo .metric .l { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.demo .actions { display: flex; align-items: center; gap: 16px; padding: 0 18px 18px; }
+.btn.small { font-size: 13px; padding: 7px 12px; border-radius: 8px; }
+.demo .actions .link { font-size: 13px; color: var(--text-muted); }
+.demo .actions .link:hover { color: var(--text-primary); }
+
+/* charts */
+.grid-2 { display: grid; grid-template-columns: 1fr; gap: 16px; }
+@media (min-width: 900px) { .grid-2 { grid-template-columns: 1fr 1fr; } }
+.chart { width: 100%; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart text { font-family: var(--sans); font-size: 12px; fill: var(--text-secondary); }
+.chart .tick text { fill: var(--text-muted); font-variant-numeric: tabular-nums; }
+.chart .val { fill: var(--text-primary); font-variant-numeric: tabular-nums; font-weight: 500; }
+.chart .gl { stroke: var(--grid); stroke-width: 1; }
+.chart .hit { fill: transparent; }
+.chart .hit:hover + .bar, .chart g.row:hover .bar { filter: brightness(1.18); }
+.toggle { display: inline-flex; gap: 2px; padding: 3px; margin: 0 0 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-0); }
+.toggle button { font: inherit; font-size: 13px; font-weight: 600; color: var(--text-muted); background: none; border: 0; border-radius: 7px; padding: 6px 12px; cursor: pointer; }
+.toggle button[aria-selected="true"] { color: var(--text-primary); background: var(--surface-2); }
+.legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: var(--text-secondary); margin: 0 0 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+#tooltip {
+  position: fixed; pointer-events: none; z-index: 50; opacity: 0; transition: opacity .1s;
+  background: var(--surface-2); border: 1px solid #33363c; border-radius: 8px;
+  padding: 8px 10px; font-size: 13px; line-height: 1.4; box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+  max-width: 280px;
+}
+#tooltip .tt-k { color: var(--text-muted); font-size: 12px; }
+#tooltip .tt-v { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* tables */
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-1); }
+table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 640px; }
+th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-size: 12px; font-weight: 500; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; background: var(--surface-1); }
+tr:last-child td { border-bottom: 0; }
+td.mono { font-family: var(--mono); font-size: 13px; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+th.num { text-align: right; }
+.chip { font-family: var(--mono); font-size: 12px; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text-secondary); }
+.chip.si { color: var(--text-primary); border-color: rgba(232,104,58,0.5); background: rgba(232,104,58,0.12); }
+.chip.ok { color: var(--text-primary); border-color: rgba(12,163,12,0.4); background: rgba(12,163,12,0.12); }
+tr.silicon td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+
+/* modules */
+.mods { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.mod { background: var(--surface-1); padding: 16px 18px; transition: background .15s; }
+.mod:hover { background: var(--surface-2); }
+.mod .mn { font-weight: 600; font-size: 15px; }
+.mod .mt { font-family: var(--mono); font-size: 12px; color: var(--text-muted); margin-top: 4px; line-height: 1.5; }
+
+/* code */
+pre {
+  margin: 0; padding: 22px 24px; overflow-x: auto; border-radius: 14px;
+  background: var(--surface-1); border: 1px solid var(--line);
+  font-family: var(--mono); font-size: 13.5px; line-height: 1.7; color: var(--text-secondary);
+}
+pre .k { color: #c792ea; } pre .f { color: #82aaff; } pre .n { color: #f78c6c; } pre .c { color: var(--text-muted); } pre .t { color: #ffcb6b; }
+
+footer { margin-top: 110px; border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--text-muted); font-size: 13px; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; }
+footer a:hover { color: var(--text-primary); }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#">multi<b>calc</b></a>
+    <ul>
+      <li class="hide-sm"><a href="#robots">Robots</a></li>
+      <li class="hide-sm"><a href="#speed">Speed</a></li>
+      <li class="hide-sm"><a href="#math">Math</a></li>
+      <li><a href="tutorials.html">Tutorials</a></li>
+      <li><a href="https://docs.rs/multicalc">Docs</a></li>
+      <li><a href="https://github.com/kmolan/multicalc-rust">GitHub</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <span class="pill"><span class="dot"></span>Now tested on real silicon</span>
+    <h1>Robotics for<br><span class="soft">microcontrollers.</span></h1>
+    <p class="lede">Sense, plan, estimate and control in <code>no_std</code> Rust in one integrated package. Tested on real hardware: run the same code from your laptop to a Cortex-M4.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/kmolan/multicalc-rust">GitHub</a>
+      <a class="btn" href="tutorials.html">Tutorials</a>
+      <a class="btn" href="https://crates.io/crates/multicalc">crates.io</a>
+    </div>
+    <div class="trio">
+      <figure>
+        <img src="media/3d_drone_showcase.gif" alt="3d_drone_flight: a Skydio X2 on an error-state filter, LQR and geometric attitude control">
+        <figcaption>Skydio X2 quadrotor</figcaption>
+      </figure>
+      <figure>
+        <img src="media/3d_arm_torque_showcase.gif" alt="3d_arm_torque: a Franka Panda on computed torque and a momentum observer holds its path under random pushes">
+        <figcaption>Franka Panda under torque control</figcaption>
+      </figure>
+      <figure>
+        <img src="media/2d_localization_obstacle_avoidance_showcase.gif" alt="2d_localization_obstacle_avoidance: a differential-drive robot localizes with a particle filter and laps an obstacle course">
+        <figcaption>Differential-drive mobile robot</figcaption>
+      </figure>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="v">1<small>kHz</small></div><div class="l">full arm loop on a 100 MHz Cortex-M4F</div></div>
+      <div class="stat"><div class="v">1e-10</div><div class="l">agreement with Pinocchio, on silicon</div></div>
+      <div class="stat"><div class="v">0<small>B</small></div><div class="l">heap in each robot app on silicon</div></div>
+      <div class="stat"><div class="v">2.5<small>s</small></div><div class="l">clean build, one dependency</div></div>
+    </div>
+  </div>
+</header>
+
+<main>
+
+<section id="robots">
+  <div class="wrap">
+    <div class="kicker">Live demos</div>
+    <h2>Every number on screen is measured live.</h2>
+    <p class="sub">Rerun showcases. Each tick is one fixed 1 ms step. Open a recording in the browser, or run the source on your machine.</p>
+    <div class="demos">
+      <div class="demo">
+        <div class="media"><img loading="lazy" src="media/3d_drone_showcase.gif" alt="Skydio X2 quadcopter flies a minimum-snap loop"></div>
+        <div class="meta">
+          <div><div class="name">3d_drone_flight</div><div class="modules">ESKF · LQR · geometric attitude · min-snap</div></div>
+          <div class="metric"><div class="v">≈ 2 µs</div><div class="l">per tick</div></div>
+        </div>
+        <div class="actions">
+          <a class="btn small" href="demos/viewer.html?showcase=3d_drone_flight">Open in browser</a>
+          <a class="link" href="https://github.com/kmolan/multicalc-rust/blob/main/demos/examples/showcase/3d_drone_flight.rs">Source</a>
+        </div>
+      </div>
+      <div class="demo">
+        <div class="media"><img loading="lazy" src="media/3d_arm_torque_showcase.gif" alt="Franka Panda holds its path on computed torque under random pushes"></div>
+        <div class="meta">
+          <div><div class="name">3d_arm_torque</div><div class="modules">computed torque · momentum observer · jerk-limited profile</div></div>
+          <div class="metric"><div class="v">2.2 mm</div><div class="l">off the path under pushes</div></div>
+        </div>
+        <div class="actions">
+          <a class="btn small" href="demos/viewer.html?showcase=3d_arm_torque">Open in browser</a>
+          <a class="link" href="https://github.com/kmolan/multicalc-rust/blob/main/demos/examples/showcase/3d_arm_torque.rs">Source</a>
+        </div>
+      </div>
+      <div class="demo">
+        <div class="media"><img loading="lazy" src="media/2d_localization_obstacle_avoidance_showcase.gif" alt="Differential-drive robot localizes with a particle filter and laps an obstacle course"></div>
+        <div class="meta">
+          <div><div class="name">2d_localization_obstacle_avoidance</div><div class="modules">particle filter · EKF · follow-the-gap</div></div>
+          <div class="metric"><div class="v">0.72 µs</div><div class="l">0 collisions / 600k ticks</div></div>
+        </div>
+        <div class="actions">
+          <a class="btn small" href="demos/viewer.html?showcase=2d_localization_obstacle_avoidance">Open in browser</a>
+          <a class="link" href="https://github.com/kmolan/multicalc-rust/blob/main/demos/examples/showcase/2d_localization_obstacle_avoidance.rs">Source</a>
+        </div>
+      </div>
+      <div class="demo">
+        <div class="media"><img loading="lazy" src="media/3d_arm_ik_showcase.gif" alt="Franka Panda arm tracks a moving 3D pose"></div>
+        <div class="meta">
+          <div><div class="name">3d_arm_ik</div><div class="modules">SE(3) IK · dynamics · gravity-comp PD</div></div>
+          <div class="metric"><div class="v">2–6 mm</div><div class="l">lag at 1 kHz</div></div>
+        </div>
+        <div class="actions">
+          <a class="btn small" href="demos/viewer.html?showcase=3d_arm_ik">Open in browser</a>
+          <a class="link" href="https://github.com/kmolan/multicalc-rust/blob/main/demos/examples/showcase/3d_arm_ik.rs">Source</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="speed">
+  <div class="wrap">
+    <div class="kicker">Speed</div>
+    <h2>Same math. Real chips. Timed in cycles.</h2>
+    <p class="sub">Microseconds on three microcontrollers, Arm and RISC-V. Nanoseconds on a desktop.</p>
+    <div class="card">
+      <div class="toggle" role="tablist">
+        <button type="button" role="tab" data-view="silicon" aria-selected="true">Microcontrollers</button>
+        <button type="button" role="tab" data-view="latency" aria-selected="false">x86 desktop</button>
+      </div>
+      <div data-panel="silicon">
+        <h3>Warm time per check</h3>
+        <p class="note">Log scale. Best of seven runs. Each run checks each answer against a golden or an identity. <code>f32</code> runs on the FPU of the Arm boards and in software on the XIAO. <code>f64</code> runs in software on each board.</p>
+        <div class="legend">
+          <span><i style="background:var(--series-1)"></i>Nucleo-F411RE · Cortex-M4F · 100 MHz</span>
+          <span><i style="background:var(--series-2)"></i>Pico 2 · Cortex-M33 · 150 MHz</span>
+          <span><i style="background:var(--series-3)"></i>XIAO ESP32-C3 · RV32IMC · 160 MHz · no FPU</span>
+        </div>
+      </div>
+      <div data-panel="latency" hidden>
+        <h3>Time per call</h3>
+        <p class="note">Log scale. Criterion median, x86_64 i7-12650H, release profile.</p>
+      </div>
+      <div class="chart" id="chart-speed"></div>
+    </div>
+  </div>
+</section>
+
+<section id="platforms">
+  <div class="wrap">
+    <div class="kicker">Where it runs</div>
+    <h2>Host. Emulator. Silicon.</h2>
+    <p class="sub">183 checks against NumPy/LAPACK, SciPy/MINPACK, Pinocchio, mpmath, MuJoCo, mink and FilterPy. Golden floats stored bit-exact. CI fails on any drift.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Platform</th><th>Core</th><th>Runs on</th><th>Gate</th><th class="num">.text, KB</th><th class="num">Peak stack, B</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">x86_64-unknown-linux-gnu</td><td>x86_64</td><td><span class="chip">CI host</span></td><td>full test suite</td><td class="num">–</td><td class="num">–</td></tr>
+          <tr><td class="mono">aarch64-unknown-linux-gnu</td><td>Arm64</td><td><span class="chip">CI host</span></td><td>full test suite</td><td class="num">–</td><td class="num">–</td></tr>
+          <tr><td class="mono">thumbv7em-none-eabihf</td><td>Cortex-M4F</td><td><span class="chip">QEMU</span></td><td>goldens · cross-ABI</td><td class="num">200.8</td><td class="num">3,631</td></tr>
+          <tr><td class="mono">thumbv7em-none-eabi</td><td>Cortex-M4, soft-float</td><td><span class="chip">QEMU</span></td><td>goldens · cross-ABI</td><td class="num">166.5</td><td class="num">3,311</td></tr>
+          <tr><td class="mono">riscv32imc-unknown-none-elf</td><td>RV32IMC</td><td><span class="chip">QEMU</span></td><td>goldens</td><td class="num">196.4</td><td class="num">3,291</td></tr>
+          <tr><td class="mono">thumbv6m-none-eabi</td><td>Cortex-M0</td><td><span class="chip">QEMU</span></td><td>canary set</td><td class="num">43.5</td><td class="num">908</td></tr>
+          <tr class="silicon"><td>Nucleo-F411RE</td><td>Arm Cortex-M4F</td><td><span class="chip si">silicon</span></td><td>goldens · µs budget</td><td class="num">–</td><td class="num">–</td></tr>
+          <tr class="silicon"><td>Pico 2</td><td>Arm Cortex-M33</td><td><span class="chip si">silicon</span></td><td>goldens · µs budget</td><td class="num">–</td><td class="num">–</td></tr>
+          <tr class="silicon"><td>XIAO ESP32-C3</td><td>RISC-V RV32IMC</td><td><span class="chip si">silicon</span></td><td>goldens · µs budget</td><td class="num">–</td><td class="num">–</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note-line">Host and QEMU run in CI. Silicon runs on real boards. <code>.text</code> and peak stack are for the release smoke binary at <code>f64</code>; a PR fails at +10%.</p>
+    <p class="note-line">The robot apps on silicon need more. On the Nucleo-F411RE: <code>arm</code> 31 KB of stack and 159 KB of flash, <code>drone</code> 8 KB and 97 KB, <code>mobile_and_policy</code> 2.7 KB and 150 KB. The <code>Dual</code> and <code>f64</code> Franka frames set the <code>arm</code> stack. No app uses a heap.</p>
+  </div>
+</section>
+
+<section id="modules">
+  <div class="wrap">
+    <div class="kicker">Modules</div>
+    <h2>One integrated stack.</h2>
+    <p class="sub">Each module has a tutorial, a demo and a fixture table.</p>
+    <div class="mods" id="modules-grid"></div>
+  </div>
+</section>
+
+<section id="math">
+  <div class="wrap">
+    <div class="kicker">The math underneath</div>
+    <h2>Built on its own <code>no_std</code> math core.</h2>
+    <p class="sub">Autodiff, linear algebra and solvers. You can also use the core alone.</p>
+    <div class="demos">
+      <div class="demo">
+        <div class="media"><img loading="lazy" src="media/newton_fractal_showcase.gif" alt="Newton fractal: every pixel is a Newton solve"></div>
+        <div class="meta">
+          <div><div class="name">newton_fractal</div><div class="modules">Newton system · autodiff Jacobian</div></div>
+          <div class="metric"><div class="v">4M / s</div><div class="l">solves, one core</div></div>
+        </div>
+        <div class="actions">
+          <a class="btn small" href="demos/viewer.html?showcase=newton_fractal">Open in browser</a>
+          <a class="link" href="https://github.com/kmolan/multicalc-rust/blob/main/demos/examples/showcase/newton_fractal.rs">Source</a>
+        </div>
+      </div>
+      <div class="demo">
+        <div class="media"><img loading="lazy" src="media/gradient_marbles_showcase.gif" alt="2,000 marbles follow exact autodiff gradients"></div>
+        <div class="meta">
+          <div><div class="name">gradient_marbles</div><div class="modules">2,000 exact gradients per tick</div></div>
+          <div class="metric"><div class="v">0.0</div><div class="l">error vs analytic</div></div>
+        </div>
+        <div class="actions">
+          <a class="btn small" href="demos/viewer.html?showcase=gradient_marbles">Open in browser</a>
+          <a class="link" href="https://github.com/kmolan/multicalc-rust/blob/main/demos/examples/showcase/gradient_marbles.rs">Source</a>
+        </div>
+      </div>
+      <div class="demo">
+        <div class="media"><img loading="lazy" src="media/fourier_ferris_showcase.gif" alt="Fourier epicycles draw Ferris"></div>
+        <div class="meta">
+          <div><div class="name">fourier_ferris</div><div class="modules">Gauss-Legendre quadrature</div></div>
+          <div class="metric"><div class="v">≈ 1e-15</div><div class="l">coefficient error</div></div>
+        </div>
+        <div class="actions">
+          <a class="btn small" href="demos/viewer.html?showcase=fourier_ferris">Open in browser</a>
+          <a class="link" href="https://github.com/kmolan/multicalc-rust/blob/main/demos/examples/showcase/fourier_ferris.rs">Source</a>
+        </div>
+      </div>
+    </div>
+
+    <h3 class="subhead">Write it once. Differentiate it exactly.</h3>
+    <p class="sub">The same formula runs at f64 and at a dual number. No step size, no truncation error.</p>
+<pre><span class="k">let</span> f = <span class="f">scalar_fn!</span>(|x| x * x * x - <span class="f">constant</span>(<span class="n">2.0</span>) * x);    <span class="c">// x³ − 2x</span>
+
+<span class="k">let</span> slope = <span class="f">derivative</span>(&amp;f, <span class="n">2.0</span>);                          <span class="c">// 10, exact</span>
+<span class="k">let</span> root  = <span class="t">Newton</span>::<span class="f">new</span>().<span class="f">solve</span>(&amp;f, <span class="n">2.0</span>)?.root;           <span class="c">// √2</span>
+<span class="k">let</span> area  = <span class="f">integral</span>(&amp;|x: <span class="t">f64</span>| f.<span class="f">eval</span>(x), [<span class="n">0.0</span>, <span class="n">2.0</span>])?;   <span class="c">// 0</span>
+
+<span class="k">let mut</span> filter = <span class="t">KalmanFilter</span>::<span class="f">new</span>(state, covariance, model);
+filter.<span class="f">predict</span>();
+filter.<span class="f">update</span>(measurement)?;                              <span class="c">// 36 ns, no heap</span></pre>
+
+    <h3 class="subhead">Community</h3>
+    <div class="badges">
+      <a href="https://crates.io/crates/multicalc"><img alt="Downloads on crates.io" src="https://img.shields.io/crates/d/multicalc?style=flat-square&label=downloads"></a>
+      <a href="https://github.com/kmolan/multicalc-rust/stargazers"><img alt="Stars on GitHub" src="https://img.shields.io/github/stars/kmolan/multicalc-rust?style=flat-square"></a>
+      <a href="https://github.com/kmolan/multicalc-rust/graphs/contributors"><img alt="Contributors" src="https://img.shields.io/github/contributors/kmolan/multicalc-rust?style=flat-square"></a>
+      <a href="https://github.com/kmolan/multicalc-rust/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22"><img alt="Open good first issues" src="https://img.shields.io/github/issues/kmolan/multicalc-rust/good%20first%20issue?style=flat-square&label=good%20first%20issues"></a>
+    </div>
+    <div class="cta left">
+      <a class="btn" href="https://github.com/kmolan/multicalc-rust/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22">Pick a good first issue</a>
+      <a class="btn" href="tutorials.html">Tutorials</a>
+      <a class="btn" href="https://github.com/kmolan/multicalc-rust/tree/main/benchmarks">Benchmarks</a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>multicalc · MIT</span>
+    <span>
+      <a href="https://github.com/kmolan/multicalc-rust">GitHub</a> ·
+      <a href="https://crates.io/crates/multicalc">crates.io</a> ·
+      <a href="tutorials.html">Tutorials</a> ·
+      <a href="https://docs.rs/multicalc">docs.rs</a> ·
+      <a href="https://github.com/kmolan/multicalc-rust/tree/main/benchmarks">Benchmarks</a>
+    </span>
+  </div>
+</footer>
+
+<div id="tooltip" role="tooltip"></div>
+
+<script>
+const SERIES = ["var(--series-1)", "var(--series-2)", "var(--series-3)"];
+const BOARDS = ["Nucleo-F411RE", "Pico 2", "XIAO ESP32-C3"];
+
+// benchmarks/silicon.md, best of seven, microseconds. The PID check times 101 updates; shown per update.
+const SILICON = [
+  { label: "Franka arm tick", scalar: "f32", values: [700.98, 874.30, 7100] },
+  { label: "Skydio X2 tick", scalar: "f32", values: [1860, 2230, 16400] },
+  { label: "X2 attitude and mixer", scalar: "f32", values: [16.06, 73.81, 296.95] },
+  { label: "Mobile-robot tick", scalar: "f32", values: [895.44, 761.30, 1930] },
+  { label: "MLP policy 22→64→64→4", scalar: "f32", values: [531.81, 1670, 6120] },
+  { label: "MLP policy 22→64→64→4", scalar: "f64", values: [16470, 15290, 10640] },
+  { label: "Franka RNEA", scalar: "f64", values: [12180, 9160, 7320] },
+  { label: "Franka CRBA", scalar: "f64", values: [11480, 8540, 6770] },
+  { label: "Franka ABA", scalar: "f64", values: [15990, 12880, 10460] },
+  { label: "Franka ∂τ/∂q̈, one RNEA pass", scalar: "Dual<f64>", values: [30790, 22610, 19170] },
+  { label: "SVD, 3×3", scalar: "f64", values: [1140, 854.26, 726.35] },
+  { label: "PID update", scalar: "f64", values: [3030 / 101, 1680 / 101, 1610 / 101] },
+  { label: "Autodiff derivative", scalar: "f64", values: [1.79, 11.21, 3.43] },
+];
+
+// f32 runs on the FPU of the two Arm boards and in software on the XIAO.
+function siliconKey(row, board) {
+  const arithmetic = row.scalar === "f32" && board < 2 ? "FPU" : "software";
+  return `${row.label} · ${BOARDS[board]} · ${row.scalar} ${arithmetic}`;
+}
+
+// benchmarks/latency.md, median, nanoseconds.
+const LATENCY = [
+  ["Servo tick, 7 joints", 9.9],
+  ["Kalman step, 2-state", 35.9],
+  ["Rigid-body step", 71.6],
+  ["Newton system, 2×2", 175.8],
+  ["Jacobian 6×6, autodiff", 217.5],
+  ["LU solve, 10×10", 390.3],
+  ["UKF step, 5-state", 426.4],
+  ["Momentum observer, 7-DoF", 454.9],
+  ["EKF step, 5-state", 468.1],
+  ["Inverse dynamics, 7-DoF", 483.0],
+  ["Computed torque, 7-DoF", 522.6],
+  ["Mass matrix, 7-DoF", 609.5],
+  ["Forward dynamics, 7-DoF", 722.8],
+  ["SVD least squares, 30×3", 826.8],
+  ["ESKF predict, 15-state", 1560],
+  ["LQR solve, 4×1", 1940],
+  ["Min-snap, 8 waypoints", 19380],
+  ["IK, 7-DoF SE(3)", 20410],
+  ["Particle filter, 1,000", 65700],
+];
+
+const MODULES = [
+  ["Estimation", "estimation", "KalmanFilter · ErrorStateKalmanFilter · ParticleFilter"],
+  ["Control", "control", "Lqr · Pid · ComputedTorqueController"],
+  ["Spatial math", "spatial-quaternions-and-lie-groups", "SO3 · SE3 · Twist · Wrench"],
+  ["Rigid-body dynamics", "rigid-body-dynamics", "RNEA · CRBA · ABA"],
+  ["Kinematics", "kinematics", "KinematicTree · SE(3) IK · CollisionQuery"],
+  ["Plant", "plant", "MultirotorMixer · RotorLag · PositionServo"],
+  ["Motion", "motion", "MinimumSnapPlanner · MotionProfilePlanner"],
+  ["Planning", "planning", "A* · Theta* · RrtStar · Prm"],
+  ["Mapping", "mapping", "LogOddsGrid · DistanceField · CostGrid"],
+  ["MLP inference", "mlp-inference", "Layer · Activation · ParameterCursor"],
+  ["Autodiff", "scalars-and-automatic-differentiation", "Dual · Jet · Jacobian · Hessian"],
+  ["Linear algebra", "linear-algebra", "LU · Cholesky · QR · SVD · expm"],
+  ["Least squares", "least-squares-optimization", "LevenbergMarquardt · GaussNewton"],
+  ["Root finding", "root-finding", "bisection · Brent · Newton"],
+  ["Polynomials", "polynomials", "Polynomial · PiecewisePolynomial"],
+  ["Integration", "integration", "Gauss-Legendre · Hermite · Laguerre"],
+  ["ODE", "ode-integrators", "Rk4 · Rk45 · ExponentialMap"],
+  ["Discretization", "discretization", "zero-order hold · Van Loan"],
+  ["Signal processing", "signal-processing", "Biquad · RunningMedian · SavitzkyGolay"],
+  ["Vector calculus", "vector-calculus", "curl · divergence · flux"],
+];
+
+document.getElementById("modules-grid").innerHTML = MODULES.map(([name, file, types]) =>
+  `<a class="mod" href="tutorials.html?page=${file}"><div class="mn">${name}</div><div class="mt">${types}</div></a>`).join("");
+
+const SVG = "http://www.w3.org/2000/svg";
+const tooltip = document.getElementById("tooltip");
+function element(tag, attributes, parent) {
+  const node = document.createElementNS(SVG, tag);
+  for (const key in attributes) node.setAttribute(key, attributes[key]);
+  if (parent) parent.appendChild(node);
+  return node;
+}
+function showTooltip(event, key, value) {
+  const keyNode = document.createElement("div");
+  keyNode.className = "tt-k";
+  keyNode.textContent = key;
+  const valueNode = document.createElement("div");
+  valueNode.className = "tt-v";
+  valueNode.textContent = value;
+  tooltip.replaceChildren(keyNode, valueNode);
+  tooltip.style.opacity = 1;
+  const x = Math.min(event.clientX + 14, window.innerWidth - tooltip.offsetWidth - 8);
+  tooltip.style.left = x + "px";
+  tooltip.style.top = (event.clientY + 14) + "px";
+}
+function hideTooltip() { tooltip.style.opacity = 0; }
+function attachTooltip(node, key, value) {
+  node.addEventListener("mousemove", event => showTooltip(event, key, value));
+  node.addEventListener("mouseleave", hideTooltip);
+}
+
+function formatNanoseconds(value) {
+  if (value < 1000) return (value < 10 ? value.toFixed(1) : Math.round(value)) + " ns";
+  if (value < 1e6) { const micro = value / 1000; return (micro < 10 ? micro.toFixed(2) : micro.toFixed(1)) + " µs"; }
+  return (value / 1e6).toFixed(2) + " ms";
+}
+function formatMicroseconds(value) {
+  if (value >= 1000) return (value / 1000).toFixed(2) + " ms";
+  return value < 100 ? value.toFixed(1) + " µs" : Math.round(value) + " µs";
+}
+
+// Horizontal bars. rows: [{label, values:[...]}]. Log axis when `log` is set.
+function horizontalBars(container, rows, options) {
+  const width = container.clientWidth;
+  const narrow = width < 560;
+  const seriesCount = rows[0].values.length;
+  const barHeight = seriesCount > 1 ? 10 : 14;
+  const barGap = 2;
+  const groupHeight = seriesCount * barHeight + (seriesCount - 1) * barGap;
+  const rowGap = seriesCount > 1 ? 18 : 10;
+  const labelWidth = narrow ? 0 : (options.labelWidth || 180);
+  const labelOnTop = narrow ? 16 : 0;
+  const valueRoom = seriesCount > 1 ? 0 : 64;
+  const top = 4, axisHeight = 22;
+  const plotWidth = width - labelWidth - valueRoom - 8;
+  const height = top + rows.length * (groupHeight + rowGap + labelOnTop) + axisHeight;
+
+  const domain = options.domain;
+  const scale = options.log
+    ? value => (Math.log10(value) - Math.log10(domain[0])) / (Math.log10(domain[1]) - Math.log10(domain[0])) * plotWidth
+    : value => (value - domain[0]) / (domain[1] - domain[0]) * plotWidth;
+
+  container.innerHTML = "";
+  const svg = element("svg", { viewBox: `0 0 ${width} ${height}`, height, role: "img", "aria-label": options.aria });
+  container.appendChild(svg);
+  const plot = element("g", { transform: `translate(${labelWidth},${top})` }, svg);
+  const plotBottom = height - top - axisHeight;
+
+  const ticks = element("g", { class: "tick" }, plot);
+  for (const tick of options.ticks) {
+    const x = scale(tick);
+    element("line", { class: "gl", x1: x, x2: x, y1: 0, y2: plotBottom }, ticks);
+    const text = element("text", { x, y: plotBottom + 16, "text-anchor": "middle" }, ticks);
+    text.textContent = options.tickFormat(tick);
+  }
+
+  rows.forEach((row, rowIndex) => {
+    const y0 = rowIndex * (groupHeight + rowGap + labelOnTop) + labelOnTop;
+    const group = element("g", { class: "row" }, plot);
+    const label = element("text", narrow
+      ? { x: 0, y: y0 - 5 }
+      : { x: -12, y: y0 + groupHeight / 2 + 4, "text-anchor": "end" }, group);
+    label.textContent = row.label;
+    row.values.forEach((value, seriesIndex) => {
+      const y = y0 + seriesIndex * (barHeight + barGap);
+      const length = Math.max(scale(value), 2);
+      const radius = Math.min(4, barHeight / 2);
+      const path = `M0,${y} H${length - radius} Q${length},${y} ${length},${y + radius} V${y + barHeight - radius} Q${length},${y + barHeight} ${length - radius},${y + barHeight} H0 Z`;
+      const key = row.keys ? row.keys[seriesIndex] : seriesCount > 1 ? `${row.label} · ${BOARDS[seriesIndex]}` : row.label;
+      const hit = element("rect", { class: "hit", x: 0, y: y - barGap / 2, width: Math.max(length, 40), height: barHeight + barGap }, group);
+      element("path", { class: "bar", d: path, fill: options.colors ? options.colors[seriesIndex] : SERIES[0] }, group);
+      attachTooltip(hit, key, options.valueFormat(value));
+      if (seriesCount === 1) {
+        const valueText = element("text", { class: "val", x: length + 8, y: y + barHeight / 2 + 4 }, group);
+        valueText.textContent = options.valueFormat(value);
+      }
+    });
+  });
+}
+
+let speedView = "silicon";
+function renderAll() {
+  const container = document.getElementById("chart-speed");
+  if (speedView === "silicon") {
+    horizontalBars(container, SILICON.map(row => ({
+      label: `${row.label} · ${row.scalar}`,
+      values: row.values,
+      keys: row.values.map((_, board) => siliconKey(row, board)),
+    })), {
+      log: true, domain: [1, 50000], ticks: [1, 10, 100, 1000, 10000], labelWidth: 240,
+      tickFormat: tick => tick >= 1000 ? tick / 1000 + " ms" : tick + " µs",
+      valueFormat: formatMicroseconds, colors: SERIES, aria: "Warm time per check on three microcontrollers",
+    });
+  } else {
+    horizontalBars(container, LATENCY.map(([label, value]) => ({ label, values: [value] })), {
+      log: true, domain: [1, 200000], ticks: [1, 10, 100, 1000, 10000, 100000], labelWidth: 240,
+      tickFormat: tick => tick < 1000 ? tick + " ns" : tick / 1000 + " µs", valueFormat: formatNanoseconds, aria: "Host latency per operation",
+    });
+  }
+}
+for (const button of document.querySelectorAll(".toggle button")) {
+  button.addEventListener("click", () => {
+    speedView = button.dataset.view;
+    for (const other of document.querySelectorAll(".toggle button")) other.setAttribute("aria-selected", other === button);
+    for (const panel of document.querySelectorAll("[data-panel]")) panel.hidden = panel.dataset.panel !== speedView;
+    renderAll();
+  });
+}
+renderAll();
+let resizeTimer;
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderAll, 120); });
+</script>
+</body>
+</html>
