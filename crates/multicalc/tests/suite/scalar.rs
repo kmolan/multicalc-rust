@@ -1877,6 +1877,32 @@ mod reverse {
         let _ = format!("{tape:?} {x:?} {adjoints:?}");
     }
 
+    #[test]
+    fn dual_tape_preserves_nonzero_tangent_on_zero_primal_adjoint() {
+        // Forward-over-reverse: f(x) = (x + 1)^2 at x = -1 has f'(-1) = 0, f''(-1) = 2.
+        // The intermediate node u = x + 1 receives adjoint Dual(0, 2), which compares equal
+        // to Dual::ZERO by primal value alone and must not be dropped during backprop.
+        let tape = Tape::<Dual<f64>>::new();
+        let x = tape.var(Dual::variable(-1.0_f64));
+        let z = tape.var(Dual::constant(0.0_f64));
+        let _dead = z.sqrt();
+        let shifted = x + TapeVar::constant(Dual::ONE);
+        let out = shifted * shifted;
+        let grad = out.backward().deriv(x);
+        assert!(grad.value.abs() < TOL);
+        assert!((grad.deriv - 2.0_f64).abs() < TOL);
+        assert_eq!(out.backward().deriv(z).value, 0.0_f64);
+        assert_eq!(out.backward().deriv(z).deriv, 0.0_f64);
+
+        // A zero-primal, nonzero-tangent seed must also propagate.
+        let scaled = x * TapeVar::constant(Dual::from_f64(3.0_f64));
+        let seeded = scaled
+            .backward_with_seed(Dual::new(0.0_f64, 1.0_f64))
+            .deriv(x);
+        assert!(seeded.value.abs() < TOL);
+        assert!((seeded.deriv - 3.0_f64).abs() < TOL);
+    }
+
     struct SmoothFiveVar {
         weights: [f64; 5],
     }

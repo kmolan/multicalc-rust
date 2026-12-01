@@ -406,21 +406,31 @@ impl<T: Numeric> Tape<T> {
 
         let length = output_index + 1;
         let mut values = vec![T::ZERO; length];
+        let mut active = vec![false; length];
         if let Some(slot) = values.get_mut(output_index) {
             *slot = seed;
         }
+        if let Some(flag) = active.get_mut(output_index) {
+            *flag = true;
+        }
 
         for index in (0..=output_index).rev() {
-            let adjoint = values.get(index).copied().unwrap_or(T::ZERO);
-            // Skip zero adjoints so unused nodes neither waste work nor turn `0 * inf` into NaN.
-            if adjoint == T::ZERO {
+            // Skip unreachable nodes so dead branches neither waste work nor compute `0 * inf`.
+            // Checking reachability rather than `adjoint == T::ZERO` preserves nonzero tangent
+            // payloads when `T` is `Dual`, `HyperDual`, or `Jet` (whose `PartialEq` checks only
+            // the primal component).
+            if !active.get(index).copied().unwrap_or(false) {
                 continue;
             }
+            let adjoint = values.get(index).copied().unwrap_or(T::ZERO);
             match nodes.get(index) {
                 Some(&Node::Leaf) | None => {}
                 Some(&Node::Unary { parent, partial }) => {
                     if let Some(slot) = values.get_mut(parent) {
                         *slot += adjoint * partial;
+                    }
+                    if let Some(flag) = active.get_mut(parent) {
+                        *flag = true;
                     }
                 }
                 Some(&Node::Binary {
@@ -432,8 +442,14 @@ impl<T: Numeric> Tape<T> {
                     if let Some(slot) = values.get_mut(left) {
                         *slot += adjoint * partial_left;
                     }
+                    if let Some(flag) = active.get_mut(left) {
+                        *flag = true;
+                    }
                     if let Some(slot) = values.get_mut(right) {
                         *slot += adjoint * partial_right;
+                    }
+                    if let Some(flag) = active.get_mut(right) {
+                        *flag = true;
                     }
                 }
             }
