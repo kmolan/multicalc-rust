@@ -45,6 +45,8 @@ jobs:
   hilshare:
     name: HILShare app
     uses: ./.github/workflows/hilshare.yml
+    with:
+      full: true
 
   test:
     name: test (${{ matrix.rust }})
