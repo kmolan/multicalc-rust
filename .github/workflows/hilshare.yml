@@ -32,8 +32,10 @@ jobs:
       # rust-toolchain.toml names the pinned toolchain, its components and the two targets.
       - name: Toolchain
         run: rustup toolchain install
-      - name: elf2tab
-        run: cargo install elf2tab --version 0.13.0 --locked
+      - name: Install elf2tab (cached)
+        uses: taiki-e/cache-cargo-install-action@v3
+        with:
+          tool: elf2tab@0.13.0
       - name: Formatting
         run: cargo fmt --check
       # build.rs refuses a build with no HILSHARE_BOARD, and main.rs one with no app feature.

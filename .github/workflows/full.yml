@@ -59,17 +59,16 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ matrix.rust }}
+      # The host jobs of the target matrix test the default features on stable.
       - name: Test (default, no_std-shaped)
+        if: matrix.rust != 'stable'
         run: cargo test -p multicalc
+      # `alloc` is the only feature, so this step also runs each README and tutorial example.
       - name: Test (alloc feature)
         run: cargo test -p multicalc --features alloc
       # Default features, so the Rerun-backed `viewer` stays out of the tree.
       - name: Test (model ingestion)
         run: cargo test -p multicalc-robot-model
-      # All features on: the README and tutorial examples are compiled here too, and some of
-      # them use the alloc-only types.
-      - name: Doctests
-        run: cargo test -p multicalc --all-features --doc
 
   qa:
     name: qa fixtures (host-only)
