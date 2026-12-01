@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   @Thiago316316 (#212)
 - **Heap-backed Hessian.** With the `alloc` feature, `Hessian::evaluate_on_heap` returns the
   Hessian as a `Vec<Vec<_>>`, so a large result does not live on the stack. @Thiago316316 (#219)
+- `MahonyFilter::proportional_gain` and `integral_gain`, and `MadgwickFilter::correction_gain` and
+  `bias_gain`, read back the gains set by the `with_*` builders.
 
 ### Fixed
 

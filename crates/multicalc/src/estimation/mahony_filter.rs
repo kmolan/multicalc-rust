@@ -211,4 +211,18 @@ impl<T: Numeric> MahonyFilter<T> {
     pub fn gyroscope_bias(&self) -> Vector3D<T> {
         self.gyroscope_bias
     }
+
+    /// How hard the filter pulls the orientation toward the sensors' estimate of which way is up.
+    #[inline]
+    #[must_use]
+    pub fn proportional_gain(&self) -> T {
+        self.proportional_gain
+    }
+
+    /// How fast the filter learns the turn-rate sensor's bias from the same error, per second.
+    #[inline]
+    #[must_use]
+    pub fn integral_gain(&self) -> T {
+        self.integral_gain
+    }
 }
