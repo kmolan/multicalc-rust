@@ -174,6 +174,67 @@ fn ad_hessian() {
 }
 
 #[test]
+#[cfg(feature = "alloc")]
+fn ad_hessian_on_heap() {
+    // f(x, y) = y*sin(x) + 2*x*e^y
+    let function =
+        scalar_fn!(|point: &[f64; 2]| point[1] * point[0].sin()
+            + constant(2.0) * point[0] * point[1].exp());
+    let hessian: Hessian = Hessian::default();
+    let result = hessian.evaluate_on_heap(&function, &[1.0, 2.0]).unwrap();
+
+    let expected = [
+        [-2.0 * f64::sin(1.0), f64::cos(1.0) + 2.0 * f64::exp(2.0)],
+        [f64::cos(1.0) + 2.0 * f64::exp(2.0), 2.0 * f64::exp(2.0)],
+    ];
+    assert_eq!(result.len(), 2);
+    for (row, expected_row) in expected.iter().enumerate() {
+        assert_eq!(result[row].len(), 2);
+        for (column, &expected_entry) in expected_row.iter().enumerate() {
+            assert!(f64::abs(result[row][column] - expected_entry) < 1e-12);
+        }
+    }
+}
+
+/// The heap variant gives the same entries as the stack `evaluate`, and is symmetric.
+#[test]
+#[cfg(feature = "alloc")]
+fn ad_hessian_on_heap_matches_evaluate() {
+    // f(x, y, z) = x^2*y + y*z^3 + sin(x*z)
+    let function = scalar_fn!(|point: &[f64; 3]| point[0] * point[0] * point[1]
+        + point[1] * point[2] * point[2] * point[2]
+        + (point[0] * point[2]).sin());
+    let point = [0.5, -1.5, 2.0];
+    let hessian: Hessian = Hessian::default();
+    let on_stack = hessian.evaluate(&function, &point).unwrap();
+    let on_heap = hessian.evaluate_on_heap(&function, &point).unwrap();
+
+    for row in 0..3 {
+        for column in 0..3 {
+            assert_eq!(on_heap[row][column], on_stack[(row, column)]);
+            assert_eq!(on_heap[row][column], on_heap[column][row]);
+        }
+    }
+}
+
+#[test]
+#[cfg(feature = "alloc")]
+fn fd_hessian_on_heap_step_size_zero_error() {
+    let function = scalar_fn!(|point: &[f64; 2]| point[0] * point[1]);
+    let hessian = Hessian::from_derivator(FiniteDifferenceMulti::from_parameters(
+        0.0,
+        FiniteDifferenceMode::Central,
+        1.0,
+    ));
+    assert_eq!(
+        hessian
+            .evaluate_on_heap(&function, &[1.0, 2.0])
+            .unwrap_err(),
+        DiffError::StepSizeZero
+    );
+}
+
+#[test]
 fn ad_f32() {
     // x*x at 0.5; first derivative 2x = 1.0, exact under autodiff
     let function = scalar_fn!(|x| x * x);

@@ -11,6 +11,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Scalar compound assignment on vectors and matrices.** `Vector` and `Matrix` now implement
   `MulAssign<T>` and `DivAssign<T>` for in-place scalar scaling. (#384)
+- `Svd::numerical_rank`: the rank at the default cutoff `max(M, N) · ε · σ_max` that
+  `pseudo_inverse` and `solve` use, so callers no longer pick a tolerance for `rank`.
+- **Model setters and getters on the Kalman filters.** `KalmanFilter::set_covariance` and
+  `ExtendedKalmanFilter::set_covariance` replace the state covariance. `KalmanFilter::set_model`
+  replaces the whole `KalmanModel`, and `ExtendedKalmanFilter::set_model` replaces both noise
+  covariances. `KalmanFilter` gains `state_transition`, `measurement_model`, `process_noise` and
+  `measurement_noise`, and `ExtendedKalmanFilter` gains `process_noise` and `measurement_noise`.
+  @Thiago316316 (#212)
+- **Heap-backed Hessian.** With the `alloc` feature, `Hessian::evaluate_on_heap` returns the
+  Hessian as a `Vec<Vec<_>>`, so a large result does not live on the stack. @Thiago316316 (#219)
+
+### Fixed
+
+- **`Hessian` no longer marks entries with NaN.** `Hessian::evaluate` computes each entry of the
+  upper triangle once and mirrors it, in place of a NaN sentinel for the entries not yet computed.
+  @Thiago316316 (#219)
 
 ## [0.11.0] - 2026-11-24
 
