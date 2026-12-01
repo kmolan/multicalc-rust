@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Model setters and getters on the Kalman filters.** `KalmanFilter::set_covariance` and
+  `ExtendedKalmanFilter::set_covariance` replace the state covariance. `KalmanFilter::set_model`
+  replaces the whole `KalmanModel`, and `ExtendedKalmanFilter::set_model` replaces both noise
+  covariances. `KalmanFilter` gains `state_transition`, `measurement_model`, `process_noise` and
+  `measurement_noise`, and `ExtendedKalmanFilter` gains `process_noise` and `measurement_noise`.
+  @Thiago316316 (#212)
 - **Heap-backed Hessian.** With the `alloc` feature, `Hessian::evaluate_on_heap` returns the
   Hessian as a `Vec<Vec<_>>`, so a large result does not live on the stack. @Thiago316316 (#219)
 

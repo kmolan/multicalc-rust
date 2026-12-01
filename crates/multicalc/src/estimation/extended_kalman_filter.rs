@@ -275,6 +275,29 @@ where
         self.state = state;
     }
 
+    /// Replaces the state covariance, for example to reset the filter's confidence after a
+    /// relocalization.
+    ///
+    /// # Examples
+    /// ```
+    /// use multicalc::estimation::ExtendedKalmanFilter;
+    /// use multicalc::linear_algebra::{Matrix, Vector};
+    ///
+    /// let mut filter = ExtendedKalmanFilter::<2, 1>::new(
+    ///     Vector::new([0.0, 0.0]),
+    ///     Matrix::identity(),
+    ///     Matrix::new([[0.01, 0.0], [0.0, 0.01]]),
+    ///     Matrix::new([[0.1]]),
+    /// );
+    ///
+    /// let uncertain = Matrix::new([[100.0, 0.0], [0.0, 100.0]]);
+    /// filter.set_covariance(uncertain);
+    /// assert_eq!(filter.covariance(), uncertain);
+    /// ```
+    pub fn set_covariance(&mut self, covariance: Matrix<STATE_DIMENSION, STATE_DIMENSION, T>) {
+        self.covariance = covariance;
+    }
+
     /// Replaces the process noise, which a changing timestep also changes.
     pub fn set_process_noise(
         &mut self,
@@ -288,6 +311,37 @@ where
         &mut self,
         measurement_noise: Matrix<MEASUREMENT_DIMENSION, MEASUREMENT_DIMENSION, T>,
     ) {
+        self.measurement_noise = measurement_noise;
+    }
+
+    /// Replaces both noise covariances at once. They are the whole model this filter stores: the
+    /// process and measurement models are passed to each [`predict`](Self::predict) and
+    /// [`update`](Self::update). The state and the covariance do not change.
+    ///
+    /// # Examples
+    /// ```
+    /// use multicalc::estimation::ExtendedKalmanFilter;
+    /// use multicalc::linear_algebra::{Matrix, Vector};
+    ///
+    /// let mut filter = ExtendedKalmanFilter::<2, 1>::new(
+    ///     Vector::new([0.0, 0.0]),
+    ///     Matrix::identity(),
+    ///     Matrix::new([[0.01, 0.0], [0.0, 0.01]]),
+    ///     Matrix::new([[0.1]]),
+    /// );
+    ///
+    /// let process_noise = Matrix::new([[0.005, 0.0], [0.0, 0.005]]);
+    /// let measurement_noise = Matrix::new([[0.2]]);
+    /// filter.set_model(process_noise, measurement_noise);
+    /// assert_eq!(filter.process_noise(), process_noise);
+    /// assert_eq!(filter.measurement_noise(), measurement_noise);
+    /// ```
+    pub fn set_model(
+        &mut self,
+        process_noise: Matrix<STATE_DIMENSION, STATE_DIMENSION, T>,
+        measurement_noise: Matrix<MEASUREMENT_DIMENSION, MEASUREMENT_DIMENSION, T>,
+    ) {
+        self.process_noise = process_noise;
         self.measurement_noise = measurement_noise;
     }
 
@@ -472,6 +526,44 @@ where
     /// The innovation covariance `S` from the last [`update`](Self::update). Zero before the first.
     pub fn innovation_covariance(&self) -> Matrix<MEASUREMENT_DIMENSION, MEASUREMENT_DIMENSION, T> {
         self.innovation_covariance
+    }
+
+    /// The process noise covariance `Q`, which the next [`predict`](Self::predict) adds.
+    ///
+    /// # Examples
+    /// ```
+    /// use multicalc::estimation::ExtendedKalmanFilter;
+    /// use multicalc::linear_algebra::{Matrix, Vector};
+    ///
+    /// let filter = ExtendedKalmanFilter::<2, 1>::new(
+    ///     Vector::new([0.0, 0.0]),
+    ///     Matrix::identity(),
+    ///     Matrix::new([[0.01, 0.0], [0.0, 0.01]]),
+    ///     Matrix::new([[0.1]]),
+    /// );
+    /// assert_eq!(filter.process_noise(), Matrix::new([[0.01, 0.0], [0.0, 0.01]]));
+    /// ```
+    pub fn process_noise(&self) -> Matrix<STATE_DIMENSION, STATE_DIMENSION, T> {
+        self.process_noise
+    }
+
+    /// The measurement noise covariance `R`, which the next [`update`](Self::update) uses.
+    ///
+    /// # Examples
+    /// ```
+    /// use multicalc::estimation::ExtendedKalmanFilter;
+    /// use multicalc::linear_algebra::{Matrix, Vector};
+    ///
+    /// let filter = ExtendedKalmanFilter::<2, 1>::new(
+    ///     Vector::new([0.0, 0.0]),
+    ///     Matrix::identity(),
+    ///     Matrix::new([[0.01, 0.0], [0.0, 0.01]]),
+    ///     Matrix::new([[0.1]]),
+    /// );
+    /// assert_eq!(filter.measurement_noise(), Matrix::new([[0.1]]));
+    /// ```
+    pub fn measurement_noise(&self) -> Matrix<MEASUREMENT_DIMENSION, MEASUREMENT_DIMENSION, T> {
+        self.measurement_noise
     }
 
     /// `yᵀ·S⁻¹·y` for the last update — the innovation weighted by its own covariance.
