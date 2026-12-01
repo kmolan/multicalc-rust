@@ -180,15 +180,25 @@ fn effort_and_velocity_limits_come_across() {
     let shoulder = safety.body_named("upper_arm").unwrap().joint().unwrap();
     assert_eq!(shoulder.effort_limit(), Some(100.0));
     assert_eq!(shoulder.velocity_limit(), Some(2.0));
+
+    // A continuous joint is unbounded, but its effort and velocity still come across.
+    let kinds = model("every_joint_kind.urdf");
+    let spins = kinds.body_named("spinning").unwrap().joint().unwrap();
+    assert_eq!(spins.limits(), None);
+    assert_eq!(spins.effort_limit(), Some(5.0));
+    assert_eq!(spins.velocity_limit(), Some(4.0));
 }
 
 #[test]
-fn malformed_effort_limit_loads_as_unstated() {
-    // Effort is informational: a non-numeric value must not fail a load that succeeded before.
-    let model = model("malformed_limit_attributes.urdf");
-    let shoulder = model.body_named("upper_arm").unwrap().joint().unwrap();
-    assert_eq!(shoulder.effort_limit(), None);
-    assert_eq!(shoulder.velocity_limit(), Some(2.0));
+fn a_non_numeric_effort_limit_is_refused() {
+    assert_eq!(
+        refusal("bad_limit_effort.urdf"),
+        ModelError::BadAttribute {
+            element: "limit".to_owned(),
+            attribute: "effort".to_owned(),
+            value: "strong".to_owned(),
+        }
+    );
 }
 
 #[test]

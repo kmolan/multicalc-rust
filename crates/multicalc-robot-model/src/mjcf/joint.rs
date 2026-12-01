@@ -84,7 +84,7 @@ pub(crate) fn read_joint(
         axis,
         anchor,
         limits,
-        // MJCF has no effort or velocity limit attributes on joints.
+        // Not read from MJCF.
         effort_limit: None,
         velocity_limit: None,
         zero_offset: to_radians(resolved.reference.unwrap_or(0.0)),

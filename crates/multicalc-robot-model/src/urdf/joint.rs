@@ -94,13 +94,12 @@ fn movable(node: Node, name: &str, kind: JointKind) -> Result<JointDescription, 
         _ => Some(read_limits(node, name)?),
     };
 
-    // Effort and velocity are read for every joint kind, when `<limit>` states them. They are
-    // informational, and files that loaded before they were read must still load, so a malformed
-    // value reads as unstated rather than failing the load.
+    // Effort and velocity are read for every joint kind, when `<limit>` states them. An unstated
+    // value is `None`; a value that does not parse fails the load, as `damping` does.
     let (effort_limit, velocity_limit) = match element(node, "limit") {
         Some(limit_node) => (
-            parse_scalar(limit_node, "effort").ok().flatten(),
-            parse_scalar(limit_node, "velocity").ok().flatten(),
+            parse_scalar(limit_node, "effort")?,
+            parse_scalar(limit_node, "velocity")?,
         ),
         None => (None, None),
     };

@@ -513,14 +513,14 @@ impl JointDescription {
         self.limits
     }
 
-    /// Maximum effort (URDF `<limit effort>`), `None` if unstated, malformed or MJCF.
+    /// Maximum effort (URDF `<limit effort>`), `None` if unstated or MJCF.
     #[inline]
     #[must_use]
     pub fn effort_limit(&self) -> Option<f64> {
         self.effort_limit
     }
 
-    /// Maximum velocity (URDF `<limit velocity>`), `None` if unstated, malformed or MJCF.
+    /// Maximum velocity (URDF `<limit velocity>`), `None` if unstated or MJCF.
     #[inline]
     #[must_use]
     pub fn velocity_limit(&self) -> Option<f64> {
