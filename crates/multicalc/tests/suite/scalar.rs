@@ -1718,6 +1718,32 @@ mod reverse {
         let grad_floor =
             local_tape.gradient_slice(&[1.0_f64, 2.0], |vars| (vars[0] + captured).floor());
         assert!(grad_floor.iter().all(|entry| entry.is_nan()));
+
+        // Direct cross-tape mixing of two unpoisoned variables through selecting / early-return
+        // binary ops (`max`, `min`, `copysign`, zero-length `hypot`, and zero-divisor `safe_div`).
+        let foreign_one = foreign_tape.var(1.0_f64);
+        let foreign_zero = foreign_tape.var(0.0_f64);
+        let foreign_neg = foreign_tape.var(-1.0_f64);
+
+        let grad_direct_max =
+            local_tape.gradient_slice(&[2.0_f64], |vars| vars[0].max(foreign_one));
+        assert!(grad_direct_max[0].is_nan());
+
+        let grad_direct_min =
+            local_tape.gradient_slice(&[0.5_f64], |vars| vars[0].min(foreign_one));
+        assert!(grad_direct_min[0].is_nan());
+
+        let grad_direct_copysign =
+            local_tape.gradient_slice(&[2.0_f64], |vars| vars[0].copysign(foreign_neg));
+        assert!(grad_direct_copysign[0].is_nan());
+
+        let grad_zero_hypot =
+            local_tape.gradient_slice(&[0.0_f64], |vars| vars[0].hypot(foreign_zero));
+        assert!(grad_zero_hypot[0].is_nan());
+
+        let grad_zero_safe_div =
+            local_tape.gradient_slice(&[2.0_f64], |vars| vars[0].safe_div(foreign_zero));
+        assert!(grad_zero_safe_div[0].is_nan());
     }
 
     #[test]

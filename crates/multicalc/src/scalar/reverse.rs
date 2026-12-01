@@ -542,6 +542,22 @@ impl<'tape, T: Numeric> TapeVar<'tape, T> {
         matches!(self.origin, Origin::Poisoned)
     }
 
+    #[inline]
+    fn has_tape_conflict(self, other: Self) -> bool {
+        match (self.origin, other.origin) {
+            (Origin::Poisoned, _) | (_, Origin::Poisoned) => true,
+            (
+                Origin::Tracked {
+                    tape: left_tape, ..
+                },
+                Origin::Tracked {
+                    tape: right_tape, ..
+                },
+            ) => !core::ptr::eq(left_tape, right_tape),
+            _ => false,
+        }
+    }
+
     /// Returns the primal scalar value `f(x)`.
     ///
     /// ```
@@ -1013,7 +1029,7 @@ impl<'tape, T: Numeric> Numeric for TapeVar<'tape, T> {
     /// sign when `self` and `sign` disagree; the sign argument carries no derivative.
     #[inline]
     fn copysign(self, sign: Self) -> Self {
-        if self.is_poisoned() || sign.is_poisoned() {
+        if self.has_tape_conflict(sign) {
             return TapeVar::poisoned();
         }
         let same = (self.value < T::ZERO) == (sign.value < T::ZERO);
@@ -1086,7 +1102,7 @@ impl<'tape, T: Numeric> Numeric for TapeVar<'tape, T> {
 
     #[inline]
     fn max(self, other: Self) -> Self {
-        if self.is_poisoned() || other.is_poisoned() {
+        if self.has_tape_conflict(other) {
             return TapeVar::poisoned();
         }
         if self > other { self } else { other }
@@ -1094,7 +1110,7 @@ impl<'tape, T: Numeric> Numeric for TapeVar<'tape, T> {
 
     #[inline]
     fn min(self, other: Self) -> Self {
-        if self.is_poisoned() || other.is_poisoned() {
+        if self.has_tape_conflict(other) {
             return TapeVar::poisoned();
         }
         if self < other { self } else { other }
@@ -1150,7 +1166,7 @@ impl<'tape, T: Numeric> Numeric for TapeVar<'tape, T> {
 
     #[inline]
     fn hypot(self, other: Self) -> Self {
-        if self.is_poisoned() || other.is_poisoned() {
+        if self.has_tape_conflict(other) {
             return TapeVar::poisoned();
         }
         let hypotenuse = self.value.hypot(other.value);
@@ -1222,7 +1238,7 @@ impl<'tape, T: Numeric> Numeric for TapeVar<'tape, T> {
 
     #[inline]
     fn safe_div(self, other: Self) -> Self {
-        if self.is_poisoned() || other.is_poisoned() {
+        if self.has_tape_conflict(other) {
             return TapeVar::poisoned();
         }
         if other == Self::ZERO {
