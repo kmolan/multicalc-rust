@@ -55,12 +55,16 @@ jobs:
         include:
           - target: thumbv7em-none-eabi
             args: ""
+            qemu: qemu-system-arm
           - target: thumbv7em-none-eabihf
             args: ""
+            qemu: qemu-system-arm
           - target: thumbv6m-none-eabi
             args: --no-default-features
+            qemu: qemu-system-arm
           - target: riscv32imc-unknown-none-elf
             args: ""
+            qemu: qemu-system-riscv
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -74,22 +78,27 @@ jobs:
         uses: taiki-e/cache-cargo-install-action@v3
         with:
           tool: cargo-binutils
-      - name: Install QEMU (Arm)
-        if: startsWith(matrix.target, 'thumb')
+      # A cache hit installs QEMU with no mirror. Change the last number of the key to update QEMU.
+      - name: Cache the QEMU packages
+        uses: actions/cache@v4
+        with:
+          path: ~/qemu-packages
+          key: ${{ matrix.qemu }}-ubuntu-26.04-1
+      - name: Install QEMU
         timeout-minutes: 5
+        env:
+          NEEDRESTART_SUSPEND: 1
         run: |
-          apt_options="-o Acquire::Retries=3 -o Acquire::http::Timeout=20"
-          sudo apt-get $apt_options update
-          sudo apt-get $apt_options install -y --no-install-recommends qemu-system-arm
-          command -v qemu-system-arm
-      - name: Install QEMU (RISC-V)
-        if: startsWith(matrix.target, 'riscv')
-        timeout-minutes: 5
-        run: |
-          apt_options="-o Acquire::Retries=3 -o Acquire::http::Timeout=20"
-          sudo apt-get $apt_options update
-          sudo apt-get $apt_options install -y --no-install-recommends qemu-system-riscv
-          command -v qemu-system-riscv32
+          apt_get="sudo -E apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20"
+          if ! sudo -E dpkg -i ~/qemu-packages/*.deb; then
+            $apt_get update
+            $apt_get clean
+            $apt_get install -y --fix-broken --no-install-recommends --download-only ${{ matrix.qemu }}
+            mkdir -p ~/qemu-packages
+            cp /var/cache/apt/archives/*.deb ~/qemu-packages/
+            $apt_get install -y --fix-broken --no-install-recommends ${{ matrix.qemu }}
+          fi
+          ls /usr/bin/${{ matrix.qemu }}*
       - name: Run smoke tests + budget checks under QEMU
         run: |
           for bin in embedded-smoke; do
