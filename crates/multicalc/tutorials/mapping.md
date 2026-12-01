@@ -189,6 +189,9 @@ assert_eq!(belief.cell_state(20, 30), CellState::Free);
 never returns `Unknown`. `LogOddsGrid` overrides it, and a cell off the grid reads `Unknown`, where a
 plain occupancy map reads free. This stops a planner from a route through space that no sensor saw.
 
+`belief_at_point` takes a world point and returns its belief, or `None` off the grid, so a caller
+need not convert the point to a cell first.
+
 The work per scan is bounded by `NUM_BEAMS · maximum_range / resolution` cells.
 
 ## Scan casts
