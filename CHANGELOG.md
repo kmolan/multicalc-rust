@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Scalar compound assignment on vectors and matrices.** `Vector` and `Matrix` now implement
+  `MulAssign<T>` and `DivAssign<T>` for in-place scalar scaling. (#384)
 - `Svd::numerical_rank`: the rank at the default cutoff `max(M, N) · ε · σ_max` that
   `pseudo_inverse` and `solve` use, so callers no longer pick a tolerance for `rank`.
 - **Model setters and getters on the Kalman filters.** `KalmanFilter::set_covariance` and
