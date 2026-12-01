@@ -58,8 +58,8 @@ let hessian: Hessian = Hessian::default();
 let h = hessian.evaluate(&g, &hessian_point).unwrap();
 ```
 
-With the `alloc` feature, `Jacobian::evaluate_on_heap` returns a `Vec<Vec<T>>` for inputs too large
-for the stack.
+With the `alloc` feature, `Jacobian::evaluate_on_heap` and `Hessian::evaluate_on_heap` return a
+`Vec<Vec<T>>` for inputs too large for the stack.
 
 Errors: these calls return [`DiffError`](error-handling.md):
 
