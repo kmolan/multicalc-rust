@@ -24,7 +24,10 @@ in a measurement and shrinks `P`.
   degree at 99.73 %.
 - `innovation` / `innovation_covariance` / `normalized_innovation_squared`: for measurement gating.
 - `set_state_transition`, `set_process_noise`, `set_measurement_model`, `set_measurement_noise`: for
-  a time-varying model, for example a variable timestep.
+  a time-varying model, for example a variable timestep. `set_model` replaces the whole
+  `KalmanModel` at once, and `set_covariance` replaces the covariance.
+- `state_transition` / `measurement_model` / `process_noise` / `measurement_noise`: the model the
+  next step uses.
 
 ```rust
 use multicalc::{KalmanFilter, KalmanModel};
@@ -90,6 +93,8 @@ by hand.**
 - `update_with_residual(&measurement_model, residual)`: `update` with a caller-formed residual.
   Use it when a measurement component is an angle, because plain subtraction is wrong across the ±π
   wrap. Only the caller knows which components are angular.
+- `set_model(process_noise, measurement_noise)`: replaces both noises. The process and measurement
+  models go to each `predict` and `update`, so the noises are the whole stored model.
 - `with_innovation_gate`, `CovarianceUpdate`, the accessors and `normalized_innovation_squared` are
   the same as on the linear filter.
 
