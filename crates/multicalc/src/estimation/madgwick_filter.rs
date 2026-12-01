@@ -217,14 +217,14 @@ impl<T: Numeric> MadgwickFilter<T> {
         self.gyroscope_bias
     }
 
-    /// How fast the filter turns the orientation toward the sensors' estimate of which way is up.
+    /// Correction rate toward the sensors, rad/s.
     #[inline]
     #[must_use]
     pub fn correction_gain(&self) -> T {
         self.correction_gain
     }
 
-    /// How fast the filter learns the turn-rate sensor's bias from the same error, per second.
+    /// Bias rate along the normalized error: `ḃ = −k_b·e/‖e‖`, rad/s².
     #[inline]
     #[must_use]
     pub fn bias_gain(&self) -> T {

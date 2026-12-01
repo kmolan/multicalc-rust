@@ -212,14 +212,14 @@ impl<T: Numeric> MahonyFilter<T> {
         self.gyroscope_bias
     }
 
-    /// How hard the filter pulls the orientation toward the sensors' estimate of which way is up.
+    /// Proportional gain toward the sensors, 1/s.
     #[inline]
     #[must_use]
     pub fn proportional_gain(&self) -> T {
         self.proportional_gain
     }
 
-    /// How fast the filter learns the turn-rate sensor's bias from the same error, per second.
+    /// Integral gain of the bias: `ḃ = −k_I·e`, 1/s².
     #[inline]
     #[must_use]
     pub fn integral_gain(&self) -> T {
