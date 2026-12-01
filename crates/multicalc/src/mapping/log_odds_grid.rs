@@ -127,6 +127,23 @@ impl<const ROWS: usize, const COLUMNS: usize, T: Numeric + Primal> LogOddsGrid<R
             .copied()
     }
 
+    /// The belief at a world point, or `None` off the grid.
+    ///
+    /// ```
+    /// use multicalc::mapping::LogOddsGrid;
+    ///
+    /// let belief: LogOddsGrid<4, 4> = LogOddsGrid::try_new(1.0, [0.0, 0.0])?;
+    /// assert_eq!(belief.belief_at_point([1.5, 2.5]), Some(0));
+    /// assert_eq!(belief.belief_at_point([-0.5, 0.5]), None);
+    /// # Ok::<(), multicalc::CalcError>(())
+    /// ```
+    #[inline]
+    #[must_use]
+    pub fn belief_at_point(&self, point: [T; 2]) -> Option<i8> {
+        let (row, column) = self.geometry.cell_of(point)?;
+        self.belief_at(row, column)
+    }
+
     /// Returns every cell to unobserved.
     pub fn reset(&mut self) {
         self.belief = [[0; COLUMNS]; ROWS];

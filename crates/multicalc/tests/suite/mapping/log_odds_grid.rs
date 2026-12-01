@@ -209,6 +209,32 @@ fn cell_state_reports_unknown_off_grid_f64() {
 }
 
 #[test]
+fn belief_at_point_matches_belief_at_at_every_cell_f64() {
+    let (mut belief, scan, pose) = room_and_scan::<f64>();
+    belief.integrate_scan(pose, &scan, &[1.0; 3]);
+
+    for row in 0..40 {
+        for column in 0..40 {
+            let centre = belief.geometry().center_of(row, column).unwrap();
+            assert_eq!(
+                belief.belief_at_point(centre),
+                belief.belief_at(row, column),
+                "cell ({row}, {column})"
+            );
+        }
+    }
+}
+
+#[test]
+fn belief_at_point_is_none_off_the_grid_f64() {
+    let (belief, _, _) = room_and_scan::<f64>();
+
+    // One resolution below the origin, and past the far corner of the 4 m square.
+    assert_eq!(belief.belief_at_point([-0.1, -0.1]), None);
+    assert_eq!(belief.belief_at_point([4.5, 4.5]), None);
+}
+
+#[test]
 fn reset_returns_every_cell_to_unknown_f64() {
     let (mut belief, scan, pose) = room_and_scan::<f64>();
     for _ in 0..10 {
