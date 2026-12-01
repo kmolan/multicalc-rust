@@ -21,6 +21,9 @@ pub use crate::mapping::{MutableOccupancyMap, OccupancyMap};
 pub use crate::numerical_derivative::{
     DerivatorMultiVariable, DerivatorSingleVariable, derivative, partial, second_derivative,
 };
+#[cfg(feature = "alloc")]
+#[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+pub use crate::numerical_derivative::{gradient, value_and_gradient};
 pub use crate::numerical_integration::{
     IntegratorMultiVariable, IntegratorSingleVariable, integral,
 };

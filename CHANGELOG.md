@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Tape-based reverse-mode automatic differentiation behind the `alloc` feature: `Tape`, `TapeVar`,
+  and `Adjoints` (implementing `Numeric` and `Primal`), plus one-call `gradient` and
+  `value_and_gradient` helpers for O(1)-pass gradients of many-input functions (#47).
 - `LogOddsGrid::belief_at_point` returns a world point's belief, or `None` off the grid, as
   `CostGrid::cost_at` does for cost (#380).
 - `PrmWorkspace::edge` returns one roadmap edge as `(from, to, cost)`, or `None` past `edge_count()`, so callers can inspect the PRM graph (#381).
