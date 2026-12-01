@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `LogOddsGrid::belief_at_point` returns a world point's belief, or `None` off the grid, as
-  `CostGrid::cost_at` does for cost.
+  `CostGrid::cost_at` does for cost (#380).
 - `PrmWorkspace::edge` returns one roadmap edge as `(from, to, cost)`, or `None` past `edge_count()`, so callers can inspect the PRM graph (#381).
 - `JointDescription::effort_limit` and `JointDescription::velocity_limit` return the URDF `<limit>` `effort` and `velocity`, `None` when absent or for MJCF (#382).
 - `Rk45`, `Rk4`, `Bisection` and `Brent` derive `Debug`, `Clone`, `Copy` and `PartialEq`, like the other configuration types, so a configured solver can be printed, compared and copied; `Rk4` also derives `Default` (#385).
@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `GridGeometry::cell_of` returns `None` for a NaN coordinate, not cell `(0, 0)`, so a NaN point no
+  longer reads or marks that cell.
 - **`Hessian` no longer marks entries with NaN.** `Hessian::evaluate` computes each entry of the
   upper triangle once and mirrors it, in place of a NaN sentinel for the entries not yet computed.
   @Thiago316316 (#219)
