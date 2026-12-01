@@ -17,6 +17,7 @@
   <joint name="spins" type="continuous">
     <parent link="turning"/><child link="spinning"/>
     <origin xyz="0 0 1"/><axis xyz="0 1 0"/>
+    <limit effort="5" velocity="4"/>
   </joint>
   <link name="spinning">
     <inertial><mass value="1"/><inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/></inertial>

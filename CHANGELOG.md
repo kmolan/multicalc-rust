@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `LogOddsGrid::belief_at_point` returns a world point's belief, or `None` off the grid, as
   `CostGrid::cost_at` does for cost.
+- `PrmWorkspace::edge` returns one roadmap edge as `(from, to, cost)`, or `None` past `edge_count()`, so callers can inspect the PRM graph (#381).
+- `JointDescription::effort_limit` and `JointDescription::velocity_limit` return the URDF `<limit>` `effort` and `velocity`, `None` when absent or for MJCF (#382).
 - `Rk45`, `Rk4`, `Bisection` and `Brent` derive `Debug`, `Clone`, `Copy` and `PartialEq`, like the other configuration types, so a configured solver can be printed, compared and copied; `Rk4` also derives `Default` (#385).
 - `Svd::numerical_rank`: the rank at the default cutoff `max(M, N) · ε · σ_max` that
   `pseudo_inverse` and `solve` use, so callers no longer pick a tolerance for `rank`.

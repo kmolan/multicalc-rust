@@ -94,6 +94,16 @@ fn movable(node: Node, name: &str, kind: JointKind) -> Result<JointDescription, 
         _ => Some(read_limits(node, name)?),
     };
 
+    // Effort and velocity are read for every joint kind, when `<limit>` states them. An unstated
+    // value is `None`; a value that does not parse fails the load, as `damping` does.
+    let (effort_limit, velocity_limit) = match element(node, "limit") {
+        Some(limit_node) => (
+            parse_scalar(limit_node, "effort")?,
+            parse_scalar(limit_node, "velocity")?,
+        ),
+        None => (None, None),
+    };
+
     let dynamics = element(node, "dynamics");
     let setting = |attribute: &'static str| -> Result<f64, ModelError> {
         match dynamics {
@@ -109,6 +119,8 @@ fn movable(node: Node, name: &str, kind: JointKind) -> Result<JointDescription, 
         // A URDF joint sits at its child link frame's origin, so the anchor offset is always zero.
         anchor: Vector::zeros(),
         limits,
+        effort_limit,
+        velocity_limit,
         damping: setting("damping")?,
         friction_loss: setting("friction")?,
         // No URDF equivalent: no `ref`, armature, springref or stiffness.

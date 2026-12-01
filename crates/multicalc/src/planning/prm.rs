@@ -79,6 +79,13 @@ impl<const MAX_NODES: usize, const MAX_EDGES: usize, const DIMENSION: usize, T: 
         (index < self.node_length).then(|| self.states.get(index).copied())?
     }
 
+    /// One roadmap edge, as `(from, to, cost)`, or `None` for an index past the edges.
+    #[inline]
+    #[must_use]
+    pub fn edge(&self, index: usize) -> Option<(usize, usize, T)> {
+        (index < self.edge_length).then(|| self.edge_at(index))?
+    }
+
     fn occupied(&self) -> &[Vector<DIMENSION, T>] {
         self.states.get(..self.node_length).unwrap_or(&[])
     }
