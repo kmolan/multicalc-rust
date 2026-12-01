@@ -216,4 +216,18 @@ impl<T: Numeric> MadgwickFilter<T> {
     pub fn gyroscope_bias(&self) -> Vector3D<T> {
         self.gyroscope_bias
     }
+
+    /// Correction rate toward the sensors, rad/s.
+    #[inline]
+    #[must_use]
+    pub fn correction_gain(&self) -> T {
+        self.correction_gain
+    }
+
+    /// Bias rate along the normalized error: `ḃ = −k_b·e/‖e‖`, rad/s².
+    #[inline]
+    #[must_use]
+    pub fn bias_gain(&self) -> T {
+        self.bias_gain
+    }
 }
