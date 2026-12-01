@@ -468,6 +468,8 @@ pub struct JointDescription {
     axis: Vector3D<f64>,
     anchor: Vector3D<f64>,
     limits: Option<(f64, f64)>,
+    effort_limit: Option<f64>,
+    velocity_limit: Option<f64>,
     zero_offset: f64,
     armature: f64,
     damping: f64,
@@ -509,6 +511,20 @@ impl JointDescription {
     #[must_use]
     pub fn limits(&self) -> Option<(f64, f64)> {
         self.limits
+    }
+
+    /// Maximum effort (URDF `<limit effort>`), `None` if unstated, malformed or MJCF.
+    #[inline]
+    #[must_use]
+    pub fn effort_limit(&self) -> Option<f64> {
+        self.effort_limit
+    }
+
+    /// Maximum velocity (URDF `<limit velocity>`), `None` if unstated, malformed or MJCF.
+    #[inline]
+    #[must_use]
+    pub fn velocity_limit(&self) -> Option<f64> {
+        self.velocity_limit
     }
 
     /// Joint value at zero configuration (MJCF `ref`). Always 0 for URDF.
@@ -568,6 +584,8 @@ impl JointDescription {
             axis: Vector3D::new([1.0, 0.0, 0.0]),
             anchor: Vector3D::zeros(),
             limits: None,
+            effort_limit: None,
+            velocity_limit: None,
             zero_offset: 0.0,
             armature: 0.0,
             damping: 0.0,

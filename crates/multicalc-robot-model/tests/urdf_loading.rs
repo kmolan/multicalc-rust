@@ -165,6 +165,33 @@ fn dynamics_come_across() {
 }
 
 #[test]
+fn effort_and_velocity_limits_come_across() {
+    let arm = model("two_link_arm.urdf");
+    let shoulder = arm.body(1).unwrap().joint().unwrap();
+    assert_eq!(shoulder.effort_limit(), Some(100.0));
+    assert_eq!(shoulder.velocity_limit(), Some(3.0));
+
+    // Its `<limit>` states neither attribute: both absent.
+    let elbow = arm.body(2).unwrap().joint().unwrap();
+    assert_eq!(elbow.effort_limit(), None);
+    assert_eq!(elbow.velocity_limit(), None);
+
+    let safety = model("safety_controller.urdf");
+    let shoulder = safety.body_named("upper_arm").unwrap().joint().unwrap();
+    assert_eq!(shoulder.effort_limit(), Some(100.0));
+    assert_eq!(shoulder.velocity_limit(), Some(2.0));
+}
+
+#[test]
+fn malformed_effort_limit_loads_as_unstated() {
+    // Effort is informational: a non-numeric value must not fail a load that succeeded before.
+    let model = model("malformed_limit_attributes.urdf");
+    let shoulder = model.body_named("upper_arm").unwrap().joint().unwrap();
+    assert_eq!(shoulder.effort_limit(), None);
+    assert_eq!(shoulder.velocity_limit(), Some(2.0));
+}
+
+#[test]
 fn massless_links_read_as_no_inertia() {
     let frames = model("massless_frames.urdf");
     assert_eq!(frames.body(0).unwrap().inertia().unwrap().mass(), 3.0);
