@@ -1528,7 +1528,7 @@ mod reverse {
             total
         }
 
-        let mut tape = Tape::with_capacity(512);
+        let mut tape = Tape::try_with_capacity(512).unwrap();
         let mut point: Vec<f64> = (0..64).map(|index| -1.0 + 0.03 * index as f64).collect();
 
         let (initial_val, initial_grad) = tape.value_and_gradient_slice(&point, objective);
@@ -1681,13 +1681,140 @@ mod reverse {
         let var_a = tape_a.var(2.0_f64);
         let var_b = tape_b.var(3.0_f64);
 
-        assert!((var_a + var_b).is_nan());
+        let sum = var_a + var_b;
+        assert!(sum.is_nan());
+        assert!(sum.backward().deriv(var_a).is_nan());
+        assert!(sum.backward().deriv(var_b).is_nan());
         assert!((var_a * var_b).is_nan());
         assert!(var_a.atan2(var_b).is_nan());
         assert!(var_a.powf(var_b).is_nan());
 
         let adjoints_a = (var_a * var_a).backward();
         assert_eq!(adjoints_a.deriv(var_b), 0.0);
+
+        // Gradient-only slice API must surface NaN rather than all-zero when a foreign variable
+        // is combined with local inputs or returned directly.
+        let mut local_tape = Tape::new();
+        let foreign_tape = Tape::new();
+        let captured = foreign_tape.var(5.0_f64);
+
+        let grad_rhs = local_tape.gradient_slice(&[1.0_f64, 2.0], |vars| vars[0] + captured);
+        assert!(grad_rhs.iter().all(|entry| entry.is_nan()));
+
+        let grad_lhs = local_tape.gradient_slice(&[1.0_f64, 2.0], |vars| captured + vars[0]);
+        assert!(grad_lhs.iter().all(|entry| entry.is_nan()));
+
+        let grad_direct = local_tape.gradient_slice(&[1.0_f64, 2.0], |_vars| captured);
+        assert!(grad_direct.iter().all(|entry| entry.is_nan()));
+
+        let grad_masked =
+            local_tape.gradient_slice(&[1.0_f64, 2.0], |vars| (vars[0] + captured) * TapeVar::ZERO);
+        assert!(grad_masked.iter().all(|entry| entry.is_nan()));
+
+        let grad_max =
+            local_tape.gradient_slice(&[1.0_f64, 2.0], |vars| (vars[0] + captured).max(vars[0]));
+        assert!(grad_max.iter().all(|entry| entry.is_nan()));
+
+        let grad_floor =
+            local_tape.gradient_slice(&[1.0_f64, 2.0], |vars| (vars[0] + captured).floor());
+        assert!(grad_floor.iter().all(|entry| entry.is_nan()));
+    }
+
+    #[test]
+    fn powf_zero_base_positive_exponent_does_not_poison_gradient() {
+        // f(p) = 0^p + p^2 at p = 2: 0^p is identically 0 in a neighborhood of p = 2,
+        // so f(2) = 4 and f'(2) = 4.
+        let mut tape = Tape::new();
+        let (value, grad) = tape.value_and_gradient_slice(&[2.0_f64], |vars| {
+            let exponent = vars[0];
+            TapeVar::ZERO.powf(exponent) + exponent * exponent
+        });
+        assert!((value - 4.0).abs() < TOL);
+        assert!((grad[0] - 4.0).abs() < TOL);
+
+        // Fitting an exponent p on data that includes zero-valued inputs:
+        // loss(p) = sum_i (x_i^p - y_i)^2 with x = [0, 1, 2, 3], y = x^2.5, evaluated at p = 2.0.
+        let samples = [0.0_f64, 1.0, 2.0, 3.0];
+        let targets: [f64; 4] = samples.map(|sample| sample.powf(2.5));
+        let eval_loss = |exponent: f64| -> f64 {
+            samples
+                .iter()
+                .zip(targets.iter())
+                .map(|(&sample, &target)| {
+                    let residual = sample.powf(exponent) - target;
+                    residual * residual
+                })
+                .sum()
+        };
+        let (loss_val, loss_grad) = tape.value_and_gradient_slice(&[2.0_f64], |vars| {
+            let exponent = vars[0];
+            let mut total = TapeVar::ZERO;
+            for (&sample, &target) in samples.iter().zip(targets.iter()) {
+                let residual = TapeVar::constant(sample).powf(exponent) - TapeVar::constant(target);
+                total += residual * residual;
+            }
+            total
+        });
+        let step = 1e-6_f64;
+        let expected_fd = (eval_loss(2.0 + step) - eval_loss(2.0 - step)) / (2.0 * step);
+        assert!((loss_val - eval_loss(2.0)).abs() < TOL);
+        assert!(loss_grad[0].is_finite());
+        assert!((loss_grad[0] - expected_fd).abs() < 1e-5);
+
+        // Tracked zero base with tracked positive exponent: both partials are 0 for p = 2.
+        let active_tape = Tape::new();
+        let base = active_tape.var(0.0_f64);
+        let exponent = active_tape.var(2.0_f64);
+        let out = base.powf(exponent) + exponent * exponent;
+        let adjoints = out.backward();
+        assert!((adjoints.deriv(base)).abs() < TOL);
+        assert!((adjoints.deriv(exponent) - 4.0).abs() < TOL);
+    }
+
+    #[test]
+    fn tanh_f32_derivative_stays_accurate_when_primal_saturates() {
+        // At x = 10.0_f32, tanh(x) rounds to 1.0_f32, yet sech^2(10) ≈ 8.2446e-9 is representable
+        // in f32. A scaled objective 1e8 * tanh(x) must preserve its ~0.824 gradient.
+        let input = 10.0_f32;
+        assert_eq!(Numeric::tanh(input), 1.0_f32);
+
+        let tape = Tape::<f32>::new();
+        let var = tape.var(input);
+        let scaled = TapeVar::constant(1e8_f32) * var.tanh();
+        let deriv = scaled.backward().deriv(var);
+
+        // Mathematical identity: d/dx tanh(x) = 1 / cosh^2(x).
+        let cosh_val = Numeric::cosh(input);
+        let expected_scaled = 1e8_f32 / (cosh_val * cosh_val);
+        assert!(deriv > 0.0_f32);
+        assert!((deriv - expected_scaled).abs() / expected_scaled < 1e-5_f32);
+
+        // Even symmetry: d/dx tanh(-x) == d/dx tanh(x).
+        let neg_var = tape.var(-input);
+        let neg_deriv = (TapeVar::constant(1e8_f32) * neg_var.tanh())
+            .backward()
+            .deriv(neg_var);
+        assert!((neg_deriv - deriv).abs() <= f32::EPSILON * deriv * 4.0_f32);
+
+        // Extreme magnitude still stays finite and underflows cleanly to 0 without cosh overflow.
+        let huge = tape.var(100.0_f32);
+        let huge_deriv = huge.tanh().backward().deriv(huge);
+        assert!(huge_deriv.is_finite());
+        assert_eq!(huge_deriv, 0.0_f32);
+    }
+
+    #[test]
+    fn try_with_capacity_and_try_reserve_reject_overflow_without_panicking() {
+        assert!(Tape::<f64>::try_with_capacity(usize::MAX).is_none());
+        assert!(Tape::<f64>::try_with_capacity(isize::MAX as usize).is_none());
+
+        let zero_tape = Tape::<f64>::try_with_capacity(0);
+        assert!(zero_tape.is_some());
+
+        let mut tape = Tape::<f64>::try_with_capacity(64).unwrap();
+        assert!(tape.is_empty());
+        assert!(tape.try_reserve(usize::MAX).is_none());
+        assert!(tape.try_reserve(32).is_some());
     }
 
     #[test]

@@ -95,18 +95,41 @@ impl<T: Numeric> Tape<T> {
 
     /// Creates an empty tape with pre-allocated capacity for `capacity` nodes.
     ///
+    /// Returns `None` if reserving `capacity` nodes fails (for example, if the requested capacity
+    /// overflows or the allocator cannot satisfy the request).
+    ///
     /// ```
     /// use multicalc::Tape;
     ///
-    /// let tape: Tape<f64> = Tape::with_capacity(64);
+    /// let tape: Tape<f64> = Tape::try_with_capacity(64).unwrap();
     /// assert!(tape.is_empty());
+    /// assert!(Tape::<f64>::try_with_capacity(usize::MAX).is_none());
     /// ```
     #[inline]
     #[must_use]
-    pub fn with_capacity(capacity: usize) -> Self {
-        Tape {
-            nodes: RefCell::new(Vec::with_capacity(capacity)),
-        }
+    pub fn try_with_capacity(capacity: usize) -> Option<Self> {
+        let mut nodes = Vec::new();
+        nodes.try_reserve_exact(capacity).ok()?;
+        Some(Tape {
+            nodes: RefCell::new(nodes),
+        })
+    }
+
+    /// Reserves capacity for at least `additional` more nodes to be recorded without reallocating.
+    ///
+    /// Returns `None` if reserving fails (for example, on capacity overflow or allocation failure).
+    ///
+    /// ```
+    /// use multicalc::Tape;
+    ///
+    /// let mut tape: Tape<f64> = Tape::new();
+    /// assert!(tape.try_reserve(64).is_some());
+    /// assert!(tape.try_reserve(usize::MAX).is_none());
+    /// ```
+    #[inline]
+    #[must_use]
+    pub fn try_reserve(&mut self, additional: usize) -> Option<()> {
+        self.nodes.get_mut().try_reserve(additional).ok()
     }
 
     /// Registers one independent variable on the tape.
@@ -236,7 +259,7 @@ impl<T: Numeric> Tape<T> {
         self.clear();
         let vars = self.vars_array(point);
         let output = function.eval(&vars);
-        let adjoints = output.backward();
+        let adjoints = self.backward_checked(output);
         (output.value(), adjoints.gradient_array(&vars))
     }
 
@@ -265,6 +288,8 @@ impl<T: Numeric> Tape<T> {
     /// one forward evaluation and one reverse sweep, reusing this tape's backing storage.
     ///
     /// Use this for many-input optimization objectives whose input length is determined at runtime.
+    /// If `function` mixes variables from another [`Tape`] or returns a variable tracked on a
+    /// different tape, every gradient entry is `NaN` so callers can detect the invalid objective.
     ///
     /// ```
     /// use multicalc::{Numeric, Tape};
@@ -290,12 +315,15 @@ impl<T: Numeric> Tape<T> {
         let tape: &'tape Tape<T> = &*self;
         let vars = tape.vars(point);
         let output = function(&vars);
-        let adjoints = output.backward();
+        let adjoints = tape.backward_checked(output);
         (output.value(), adjoints.gradient(&vars))
     }
 
     /// Computes the gradient of a slice-based objective `function` at `point` in one forward
     /// evaluation and one reverse sweep, reusing this tape's backing storage.
+    ///
+    /// If `function` mixes variables from another [`Tape`] or returns a variable tracked on a
+    /// different tape, every gradient entry is `NaN`.
     ///
     /// ```
     /// use multicalc::{Numeric, Tape};
@@ -318,14 +346,13 @@ impl<T: Numeric> Tape<T> {
     #[inline]
     fn push_node(&self, value: T, node: Node<T>) -> TapeVar<'_, T> {
         let Ok(mut nodes) = self.nodes.try_borrow_mut() else {
-            return TapeVar::constant(T::NAN);
+            return TapeVar::poisoned();
         };
         let index = nodes.len();
         nodes.push(node);
         TapeVar {
             value,
-            index,
-            tape: Some(self),
+            origin: Origin::Tracked { tape: self, index },
         }
     }
 
@@ -354,12 +381,27 @@ impl<T: Numeric> Tape<T> {
         )
     }
 
+    fn backward_checked<'tape>(&'tape self, output: TapeVar<'tape, T>) -> Adjoints<'tape, T> {
+        match output.origin {
+            Origin::Constant => Adjoints::constant(),
+            Origin::Poisoned => Adjoints::poisoned(),
+            Origin::Tracked { tape, index } => {
+                if core::ptr::eq(self, tape) {
+                    self.backward_from(index, T::ONE)
+                } else {
+                    // Output is tracked on a different tape than the inputs registered here.
+                    Adjoints::poisoned()
+                }
+            }
+        }
+    }
+
     fn backward_from(&self, output_index: usize, seed: T) -> Adjoints<'_, T> {
         let Ok(nodes) = self.nodes.try_borrow() else {
-            return Adjoints::empty();
+            return Adjoints::poisoned();
         };
         if output_index >= nodes.len() {
-            return Adjoints::empty();
+            return Adjoints::poisoned();
         }
 
         let length = output_index + 1;
@@ -398,9 +440,25 @@ impl<T: Numeric> Tape<T> {
         }
 
         Adjoints {
-            tape: Some(self),
-            values,
+            state: AdjointState::Tracked { tape: self, values },
         }
+    }
+}
+
+/// Provenance of a [`TapeVar`]: constant, tracked on one [`Tape`], or poisoned by a cross-tape
+/// mismatch.
+enum Origin<'tape, T: Numeric> {
+    Constant,
+    Tracked { tape: &'tape Tape<T>, index: usize },
+    Poisoned,
+}
+
+impl<T: Numeric> Copy for Origin<'_, T> {}
+
+impl<T: Numeric> Clone for Origin<'_, T> {
+    #[inline]
+    fn clone(&self) -> Self {
+        *self
     }
 }
 
@@ -414,7 +472,8 @@ impl<T: Numeric> Tape<T> {
 /// - `PartialEq` and `PartialOrd` compare only the primal value, matching [`Dual`](crate::scalar::Dual).
 /// - `is_nan`, `is_finite`, and `is_infinite` reflect the primal value only.
 /// - Combining two active variables from *different* [`Tape`] instances does not panic; it returns
-///   a `NaN` constant so the mismatch surfaces immediately without corrupting either tape.
+///   a poisoned `NaN` variable whose [`backward`](Self::backward) pass yields `NaN` derivatives so
+///   the mismatch is always detectable through gradient-only APIs as well.
 ///
 /// ```
 /// use multicalc::{Numeric, Tape};
@@ -427,8 +486,7 @@ impl<T: Numeric> Tape<T> {
 /// ```
 pub struct TapeVar<'tape, T: Numeric = f64> {
     value: T,
-    index: usize,
-    tape: Option<&'tape Tape<T>>,
+    origin: Origin<'tape, T>,
 }
 
 impl<T: Numeric> Copy for TapeVar<'_, T> {}
@@ -442,11 +500,14 @@ impl<T: Numeric> Clone for TapeVar<'_, T> {
 
 impl<T: Numeric> fmt::Debug for TapeVar<'_, T> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("TapeVar")
-            .field("value", &self.value)
-            .field("index", &self.tape.map(|_| self.index))
-            .finish()
+        let mut builder = formatter.debug_struct("TapeVar");
+        builder.field("value", &self.value);
+        match self.origin {
+            Origin::Constant => builder.field("index", &None::<usize>),
+            Origin::Tracked { index, .. } => builder.field("index", &Some(index)),
+            Origin::Poisoned => builder.field("poisoned", &true),
+        }
+        .finish()
     }
 }
 
@@ -464,9 +525,21 @@ impl<'tape, T: Numeric> TapeVar<'tape, T> {
     pub const fn constant(value: T) -> Self {
         TapeVar {
             value,
-            index: 0,
-            tape: None,
+            origin: Origin::Constant,
         }
+    }
+
+    #[inline]
+    const fn poisoned() -> Self {
+        TapeVar {
+            value: T::NAN,
+            origin: Origin::Poisoned,
+        }
+    }
+
+    #[inline]
+    fn is_poisoned(self) -> bool {
+        matches!(self.origin, Origin::Poisoned)
     }
 
     /// Returns the primal scalar value `f(x)`.
@@ -488,6 +561,7 @@ impl<'tape, T: Numeric> TapeVar<'tape, T> {
     /// derivatives of this variable with respect to every earlier variable on the tape.
     ///
     /// If `self` is a constant (not attached to a tape), all queried derivatives are zero.
+    /// If `self` was poisoned by a cross-tape mismatch, all queried derivatives are `NaN`.
     ///
     /// ```
     /// use multicalc::Tape;
@@ -521,11 +595,22 @@ impl<'tape, T: Numeric> TapeVar<'tape, T> {
     #[inline]
     #[must_use]
     pub fn backward_with_seed(&self, seed: T) -> Adjoints<'tape, T> {
-        match self.tape {
-            Some(tape) => tape.backward_from(self.index, seed),
-            None => Adjoints::empty(),
+        match self.origin {
+            Origin::Constant => Adjoints::constant(),
+            Origin::Tracked { tape, index } => tape.backward_from(index, seed),
+            Origin::Poisoned => Adjoints::poisoned(),
         }
     }
+}
+
+#[derive(Clone)]
+enum AdjointState<'tape, T: Numeric> {
+    Constant,
+    Tracked {
+        tape: &'tape Tape<T>,
+        values: Vec<T>,
+    },
+    Poisoned,
 }
 
 /// Partial derivatives accumulated by a reverse sweep on a [`Tape`].
@@ -544,32 +629,41 @@ impl<'tape, T: Numeric> TapeVar<'tape, T> {
 /// ```
 #[derive(Clone)]
 pub struct Adjoints<'tape, T: Numeric = f64> {
-    tape: Option<&'tape Tape<T>>,
-    values: Vec<T>,
+    state: AdjointState<'tape, T>,
 }
 
 impl<T: Numeric> fmt::Debug for Adjoints<'_, T> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("Adjoints")
-            .field("len", &self.values.len())
-            .finish()
+        let mut builder = formatter.debug_struct("Adjoints");
+        match &self.state {
+            AdjointState::Constant => builder.field("len", &0usize),
+            AdjointState::Tracked { values, .. } => builder.field("len", &values.len()),
+            AdjointState::Poisoned => builder.field("poisoned", &true),
+        }
+        .finish()
     }
 }
 
 impl<'tape, T: Numeric> Adjoints<'tape, T> {
     #[inline]
-    fn empty() -> Self {
+    fn constant() -> Self {
         Adjoints {
-            tape: None,
-            values: Vec::new(),
+            state: AdjointState::Constant,
+        }
+    }
+
+    #[inline]
+    fn poisoned() -> Self {
+        Adjoints {
+            state: AdjointState::Poisoned,
         }
     }
 
     /// Returns the partial derivative `∂output / ∂var`.
     ///
-    /// Returns zero if `var` is a constant, belongs to a different tape, or was recorded after
-    /// the differentiated output.
+    /// Returns `NaN` if the differentiated output or `var` was poisoned by a cross-tape mismatch.
+    /// Returns zero if `var` is a constant, belongs to a different tape from a valid output, or
+    /// was recorded after the differentiated output.
     ///
     /// ```
     /// use multicalc::Tape;
@@ -584,9 +678,19 @@ impl<'tape, T: Numeric> Adjoints<'tape, T> {
     #[inline]
     #[must_use]
     pub fn deriv(&self, var: TapeVar<'tape, T>) -> T {
-        match (self.tape, var.tape) {
-            (Some(self_tape), Some(var_tape)) if core::ptr::eq(self_tape, var_tape) => {
-                self.values.get(var.index).copied().unwrap_or(T::ZERO)
+        match (&self.state, var.origin) {
+            (AdjointState::Poisoned, _) | (_, Origin::Poisoned) => T::NAN,
+            (
+                AdjointState::Tracked {
+                    tape: self_tape,
+                    values,
+                },
+                Origin::Tracked {
+                    tape: var_tape,
+                    index,
+                },
+            ) if core::ptr::eq(*self_tape, var_tape) => {
+                values.get(index).copied().unwrap_or(T::ZERO)
             }
             _ => T::ZERO,
         }
@@ -634,9 +738,10 @@ fn record_unary<'tape, T: Numeric>(
     value: T,
     partial: T,
 ) -> TapeVar<'tape, T> {
-    match input.tape {
-        Some(tape) => tape.push_unary(value, input.index, partial),
-        None => TapeVar::constant(value),
+    match input.origin {
+        Origin::Constant => TapeVar::constant(value),
+        Origin::Tracked { tape, index } => tape.push_unary(value, index, partial),
+        Origin::Poisoned => TapeVar::poisoned(),
     }
 }
 
@@ -648,16 +753,31 @@ fn record_binary<'tape, T: Numeric>(
     partial_left: T,
     partial_right: T,
 ) -> TapeVar<'tape, T> {
-    match (lhs.tape, rhs.tape) {
-        (None, None) => TapeVar::constant(value),
-        (Some(tape), None) => tape.push_unary(value, lhs.index, partial_left),
-        (None, Some(tape)) => tape.push_unary(value, rhs.index, partial_right),
-        (Some(left_tape), Some(right_tape)) => {
+    match (lhs.origin, rhs.origin) {
+        (Origin::Poisoned, _) | (_, Origin::Poisoned) => TapeVar::poisoned(),
+        (Origin::Constant, Origin::Constant) => TapeVar::constant(value),
+        (Origin::Tracked { tape, index }, Origin::Constant) => {
+            tape.push_unary(value, index, partial_left)
+        }
+        (Origin::Constant, Origin::Tracked { tape, index }) => {
+            tape.push_unary(value, index, partial_right)
+        }
+        (
+            Origin::Tracked {
+                tape: left_tape,
+                index: left_index,
+            },
+            Origin::Tracked {
+                tape: right_tape,
+                index: right_index,
+            },
+        ) => {
             if core::ptr::eq(left_tape, right_tape) {
-                left_tape.push_binary(value, lhs.index, rhs.index, partial_left, partial_right)
+                left_tape.push_binary(value, left_index, right_index, partial_left, partial_right)
             } else {
-                // Mixing variables from distinct tapes is invalid; return NaN without panicking.
-                TapeVar::constant(T::NAN)
+                // Mixing variables from distinct tapes is invalid; poison so both value and
+                // gradients surface NaN without panicking.
+                TapeVar::poisoned()
             }
         }
     }
@@ -893,6 +1013,9 @@ impl<'tape, T: Numeric> Numeric for TapeVar<'tape, T> {
     /// sign when `self` and `sign` disagree; the sign argument carries no derivative.
     #[inline]
     fn copysign(self, sign: Self) -> Self {
+        if self.is_poisoned() || sign.is_poisoned() {
+            return TapeVar::poisoned();
+        }
         let same = (self.value < T::ZERO) == (sign.value < T::ZERO);
         record_unary(
             self,
@@ -903,26 +1026,41 @@ impl<'tape, T: Numeric> Numeric for TapeVar<'tape, T> {
 
     #[inline]
     fn floor(self) -> Self {
+        if self.is_poisoned() {
+            return TapeVar::poisoned();
+        }
         TapeVar::constant(self.value.floor())
     }
 
     #[inline]
     fn ceil(self) -> Self {
+        if self.is_poisoned() {
+            return TapeVar::poisoned();
+        }
         TapeVar::constant(self.value.ceil())
     }
 
     #[inline]
     fn round(self) -> Self {
+        if self.is_poisoned() {
+            return TapeVar::poisoned();
+        }
         TapeVar::constant(self.value.round())
     }
 
     #[inline]
     fn trunc(self) -> Self {
+        if self.is_poisoned() {
+            return TapeVar::poisoned();
+        }
         TapeVar::constant(self.value.trunc())
     }
 
     #[inline]
     fn clamp(self, min: Self::Constant, max: Self::Constant) -> Self {
+        if self.is_poisoned() {
+            return TapeVar::poisoned();
+        }
         if self.value < min {
             TapeVar::constant(min)
         } else if max < self.value {
@@ -930,6 +1068,36 @@ impl<'tape, T: Numeric> Numeric for TapeVar<'tape, T> {
         } else {
             self
         }
+    }
+
+    #[inline]
+    fn signum(self) -> Self {
+        if self.is_poisoned() {
+            return TapeVar::poisoned();
+        }
+        if self.value < T::ZERO {
+            -Self::ONE
+        } else if self.value > T::ZERO {
+            Self::ONE
+        } else {
+            Self::ZERO
+        }
+    }
+
+    #[inline]
+    fn max(self, other: Self) -> Self {
+        if self.is_poisoned() || other.is_poisoned() {
+            return TapeVar::poisoned();
+        }
+        if self > other { self } else { other }
+    }
+
+    #[inline]
+    fn min(self, other: Self) -> Self {
+        if self.is_poisoned() || other.is_poisoned() {
+            return TapeVar::poisoned();
+        }
+        if self < other { self } else { other }
     }
 
     #[inline]
@@ -972,11 +1140,19 @@ impl<'tape, T: Numeric> Numeric for TapeVar<'tape, T> {
     #[inline]
     fn tanh(self) -> Self {
         let tanh_val = self.value.tanh();
-        record_unary(self, tanh_val, T::ONE - tanh_val * tanh_val)
+        // Compute sech^2(x) = (2 / (1 + e^(-2|x|)))^2 * e^(-2|x|) so moderate-to-large |x|
+        // neither cancels against a saturated tanh(x) == +-1 (e.g. 10.0_f32) nor overflows cosh^2.
+        let exp_neg_two = (-(T::TWO * self.value.abs())).exp();
+        let two_over = T::TWO / (T::ONE + exp_neg_two);
+        let sech_sq = two_over * two_over * exp_neg_two;
+        record_unary(self, tanh_val, sech_sq)
     }
 
     #[inline]
     fn hypot(self, other: Self) -> Self {
+        if self.is_poisoned() || other.is_poisoned() {
+            return TapeVar::poisoned();
+        }
         let hypotenuse = self.value.hypot(other.value);
         if hypotenuse == T::ZERO {
             TapeVar::constant(T::ZERO)
@@ -994,31 +1170,73 @@ impl<'tape, T: Numeric> Numeric for TapeVar<'tape, T> {
     #[inline]
     fn powf(self, n: Self) -> Self {
         let value = self.value.powf(n.value);
-        match (self.tape, n.tape) {
-            (None, None) => TapeVar::constant(value),
-            (Some(tape), None) => {
-                let partial_base = if n.value == T::ZERO {
-                    T::ZERO
-                } else {
-                    n.value * self.value.powf(n.value - T::ONE)
-                };
-                tape.push_unary(value, self.index, partial_base)
+        let partial_base = || {
+            if n.value == T::ZERO {
+                T::ZERO
+            } else {
+                n.value * self.value.powf(n.value - T::ONE)
             }
-            (None, Some(tape)) => tape.push_unary(value, n.index, value * self.value.log()),
-            (Some(left_tape), Some(right_tape)) => {
+        };
+        let partial_exp = || {
+            // For base == 0 and positive exponent, 0^q is identically 0 in a neighborhood of n,
+            // so ∂(0^n)/∂n = 0 rather than 0 * ln(0) = NaN.
+            if self.value == T::ZERO && n.value > T::ZERO {
+                T::ZERO
+            } else {
+                value * self.value.log()
+            }
+        };
+        match (self.origin, n.origin) {
+            (Origin::Poisoned, _) | (_, Origin::Poisoned) => TapeVar::poisoned(),
+            (Origin::Constant, Origin::Constant) => TapeVar::constant(value),
+            (Origin::Tracked { tape, index }, Origin::Constant) => {
+                tape.push_unary(value, index, partial_base())
+            }
+            (Origin::Constant, Origin::Tracked { tape, index }) => {
+                tape.push_unary(value, index, partial_exp())
+            }
+            (
+                Origin::Tracked {
+                    tape: left_tape,
+                    index: left_index,
+                },
+                Origin::Tracked {
+                    tape: right_tape,
+                    index: right_index,
+                },
+            ) => {
                 if core::ptr::eq(left_tape, right_tape) {
-                    let partial_base = if n.value == T::ZERO {
-                        T::ZERO
-                    } else {
-                        n.value * self.value.powf(n.value - T::ONE)
-                    };
-                    let partial_exp = value * self.value.log();
-                    left_tape.push_binary(value, self.index, n.index, partial_base, partial_exp)
+                    left_tape.push_binary(
+                        value,
+                        left_index,
+                        right_index,
+                        partial_base(),
+                        partial_exp(),
+                    )
                 } else {
-                    TapeVar::constant(T::NAN)
+                    TapeVar::poisoned()
                 }
             }
         }
+    }
+
+    #[inline]
+    fn safe_div(self, other: Self) -> Self {
+        if self.is_poisoned() || other.is_poisoned() {
+            return TapeVar::poisoned();
+        }
+        if other == Self::ZERO {
+            if self.is_nan() {
+                return Self::NAN;
+            } else if self < Self::ZERO {
+                return Self::NEG_INFINITY;
+            } else if Self::ZERO < self {
+                return Self::INFINITY;
+            } else {
+                return Self::NAN;
+            }
+        }
+        self / other
     }
 
     #[inline]
