@@ -12,6 +12,8 @@ jobs:
   tab:
     name: HILShare app
     uses: ./.github/workflows/hilshare.yml
+    with:
+      full: true
 
   board:
     name: board

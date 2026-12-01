@@ -4,8 +4,7 @@ name: Target matrix
 #
 # `full` selects the target set. false (default) = the per-PR representative set
 # (x86_64 host + all four bare-metal ABIs, thumbv6m as a reduced canary); true =
-# the complete matrix, adding the aarch64 host. The `setup` job turns that flag into
-# the JSON matrices the build jobs consume, so representative and full share one set
+# the complete matrix, adding the aarch64 host. Representative and full share one set
 # of steps and differ only in the host list.
 on:
   workflow_call:
@@ -26,54 +25,46 @@ defaults:
     shell: bash
 
 jobs:
-  setup:
-    name: resolve target matrix
-    runs-on: ubuntu-latest
-    outputs:
-      hosts: ${{ steps.m.outputs.hosts }}
-      bare: ${{ steps.m.outputs.bare }}
-    steps:
-      - id: m
-        shell: bash
-        run: |
-          # thumbv6m runs the reduced canary (--no-default-features) on every PR; the
-          # thumbv7em ABIs and riscv32  run the full set. The bare set is the same for
-          # representative and full runs — full only adds the aarch64 host.
-          bare='[{"target":"thumbv7em-none-eabi","args":""},{"target":"thumbv7em-none-eabihf","args":""},{"target":"thumbv6m-none-eabi","args":"--no-default-features"},{"target":"riscv32imc-unknown-none-elf","args":""}]'
-          if [ "${{ inputs.full }}" = "true" ]; then
-            hosts='[{"target":"x86_64-unknown-linux-gnu","runner":"ubuntu-latest"},{"target":"aarch64-unknown-linux-gnu","runner":"ubuntu-24.04-arm"}]'
-          else
-            hosts='[{"target":"x86_64-unknown-linux-gnu","runner":"ubuntu-latest"}]'
-          fi
-          echo "hosts=$hosts" >> "$GITHUB_OUTPUT"
-          echo "bare=$bare" >> "$GITHUB_OUTPUT"
-          echo "full=${{ inputs.full }} -> hosts=$hosts bare=$bare"
-
   hosts:
     name: host ${{ matrix.target }}
-    needs: setup
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.setup.outputs.hosts) }}
+        include: >-
+          ${{ fromJSON(inputs.full
+          && '[{"target":"x86_64-unknown-linux-gnu","runner":"ubuntu-latest"},{"target":"aarch64-unknown-linux-gnu","runner":"ubuntu-24.04-arm"}]'
+          || '[{"target":"x86_64-unknown-linux-gnu","runner":"ubuntu-latest"}]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      # Runs the library tests on each host. This overlaps the x86_64 `test` job on
-      # purpose so the matrix is one complete cross-target gate on its own.
+      # Runs the library tests on each host with the default features. The `test` jobs of CI and
+      # Full CI rely on this job for the default features on stable.
       - name: Build and test
         run: cargo test -p multicalc
 
   bare-metal:
     name: bare-metal ${{ matrix.target }}
-    needs: setup
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.setup.outputs.bare) }}
+        # thumbv6m runs the reduced canary (--no-default-features); the thumbv7em ABIs and
+        # riscv32 run the full set.
+        include:
+          - target: thumbv7em-none-eabi
+            args: ""
+            qemu: qemu-system-arm
+          - target: thumbv7em-none-eabihf
+            args: ""
+            qemu: qemu-system-arm
+          - target: thumbv6m-none-eabi
+            args: --no-default-features
+            qemu: qemu-system-arm
+          - target: riscv32imc-unknown-none-elf
+            args: ""
+            qemu: qemu-system-riscv
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -87,22 +78,27 @@ jobs:
         uses: taiki-e/cache-cargo-install-action@v3
         with:
           tool: cargo-binutils
-      - name: Install QEMU (Arm)
-        if: startsWith(matrix.target, 'thumb')
+      # A cache hit installs QEMU with no mirror. Change the last number of the key to update QEMU.
+      - name: Cache the QEMU packages
+        uses: actions/cache@v4
+        with:
+          path: ~/qemu-packages
+          key: ${{ matrix.qemu }}-ubuntu-26.04-1
+      - name: Install QEMU
         timeout-minutes: 5
+        env:
+          NEEDRESTART_SUSPEND: 1
         run: |
-          apt_options="-o Acquire::Retries=3 -o Acquire::http::Timeout=20"
-          sudo apt-get $apt_options update
-          sudo apt-get $apt_options install -y --no-install-recommends qemu-system-arm
-          command -v qemu-system-arm
-      - name: Install QEMU (RISC-V)
-        if: startsWith(matrix.target, 'riscv')
-        timeout-minutes: 5
-        run: |
-          apt_options="-o Acquire::Retries=3 -o Acquire::http::Timeout=20"
-          sudo apt-get $apt_options update
-          sudo apt-get $apt_options install -y --no-install-recommends qemu-system-riscv
-          command -v qemu-system-riscv32
+          apt_get="sudo -E apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20"
+          if ! sudo -E dpkg -i ~/qemu-packages/*.deb; then
+            $apt_get update
+            $apt_get clean
+            $apt_get install -y --fix-broken --no-install-recommends --download-only ${{ matrix.qemu }}
+            mkdir -p ~/qemu-packages
+            cp /var/cache/apt/archives/*.deb ~/qemu-packages/
+            $apt_get install -y --fix-broken --no-install-recommends ${{ matrix.qemu }}
+          fi
+          ls /usr/bin/${{ matrix.qemu }}*
       - name: Run smoke tests + budget checks under QEMU
         run: |
           for bin in embedded-smoke; do

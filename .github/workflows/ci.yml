@@ -44,17 +44,16 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ matrix.rust }}
-      - name: Test (default, no_std-shaped)
-        run: cargo test -p multicalc
+      # The host job of the target matrix tests the default features on stable.
+      - name: Check (default, no_std-shaped)
+        if: matrix.rust != 'stable'
+        run: cargo check -p multicalc
+      # `alloc` is the only feature, so this step also runs each README and tutorial example.
       - name: Test (alloc feature)
         run: cargo test -p multicalc --features alloc
       # Default features, so the Rerun-backed `viewer` stays out of the tree.
       - name: Test (model ingestion)
         run: cargo test -p multicalc-robot-model
-      # All features on: the README and tutorial examples are compiled here too, and some of
-      # them use the alloc-only types.
-      - name: Doctests
-        run: cargo test -p multicalc --all-features --doc
 
   qa:
     name: qa fixtures (host-only)
@@ -134,17 +133,6 @@ jobs:
       - name: Build docs (model ingestion)
         run: cargo doc -p multicalc-robot-model --no-deps
 
-  no_std:
-    name: bare-metal (thumbv7em-none-eabi)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: thumbv7em-none-eabi, thumbv7em-none-eabihf
-      - name: Build for bare metal (no default features)
-        run: cargo build -p multicalc --no-default-features --target thumbv7em-none-eabi
-
   # Disabled until the library's public API stabilizes; re-enable once it has
   # gained more maturity.
   # semver:
@@ -185,7 +173,7 @@ jobs:
   ci-success:
     name: CI success
     if: always()
-    needs: [matrix, hilshare, test, qa, python-bindings, lint, docs, no_std, package]
+    needs: [matrix, hilshare, test, qa, python-bindings, lint, docs, package]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if any dependency failed or was cancelled
