@@ -99,8 +99,8 @@ pub fn partial<T: Numeric, F: ScalarFnN<NUM_VARS>, const NUM_VARS: usize>(
 /// The full gradient of a multi-variable function at a point, computed in one reverse-mode pass.
 ///
 /// Requires the `alloc` feature. For repeated calls in an optimization loop, reuse a
-/// [`Tape`](crate::scalar::Tape) with [`Tape::gradient`](crate::scalar::Tape::gradient) to avoid
-/// reallocating the tape on each step.
+/// [`Tape`](crate::scalar::Tape) with [`Tape::gradient`](crate::scalar::Tape::gradient) to retain
+/// recording capacity across steps. Each reverse sweep of a tracked result allocates adjoints.
 ///
 /// # Examples
 /// ```
@@ -129,8 +129,8 @@ pub fn gradient<T: Numeric, F: ScalarFnN<NUM_VARS>, const NUM_VARS: usize>(
 ///
 /// Requires the `alloc` feature. For repeated calls in an optimization loop, reuse a
 /// [`Tape`](crate::scalar::Tape) with
-/// [`Tape::value_and_gradient`](crate::scalar::Tape::value_and_gradient) to avoid reallocating
-/// the tape on each step.
+/// [`Tape::value_and_gradient`](crate::scalar::Tape::value_and_gradient) to retain recording
+/// capacity across steps. Each reverse sweep of a tracked result allocates adjoints.
 ///
 /// # Examples
 /// ```

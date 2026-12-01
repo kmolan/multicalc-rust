@@ -59,10 +59,14 @@ let h = hessian.evaluate(&g, &hessian_point).unwrap();
 ```
 
 With the `alloc` feature, `gradient` and `value_and_gradient` compute the full gradient of a
-`ScalarFnN` in a single reverse-mode pass, and `Jacobian::evaluate_on_heap` and
-`Hessian::evaluate_on_heap` return a `Vec<Vec<T>>` for inputs too large for the stack.
+`ScalarFnN` in a single reverse-mode pass. `gradient` returns the gradient array directly and
+`value_and_gradient` returns a tuple containing the value and gradient array.
 
-Errors: these calls return [`DiffError`](error-handling.md):
+Also with `alloc`, `Jacobian::evaluate_on_heap` and `Hessian::evaluate_on_heap` return a
+`Vec<Vec<T>>` on success for inputs too large for the stack.
+
+The partial-derivative, Jacobian, and Hessian APIs report errors through
+[`DiffError`](error-handling.md), including:
 
 - `OrderZero`, or `OrderUnsupported` above the autodiff order limit.
 - `StepSizeZero` or `InvalidStepSize` for a finite-difference step.

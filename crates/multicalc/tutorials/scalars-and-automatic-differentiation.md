@@ -33,8 +33,9 @@ let first = derivator.differentiate(1, &function, point).unwrap();   // 12.0
 let third = derivator.differentiate(3, &function, point).unwrap();   //  6.0
 ```
 
-With the `alloc` feature, `Tape` and `TapeVar` differentiate a many-input objective in one pass,
-and `gradient` / `value_and_gradient` wrap that for `ScalarFnN` functions:
+With the `alloc` feature, `Tape` and `TapeVar` differentiate a many-input objective in one pass.
+For `ScalarFnN` functions, `gradient` returns the gradient array and `value_and_gradient` returns
+the value and gradient array as a tuple.
 
 ```rust
 use multicalc::{Numeric, Tape, value_and_gradient, scalar_fn};
@@ -52,8 +53,8 @@ let (_, slice_grad) = tape.value_and_gradient_slice(&[1.0, 2.0, 3.0], |vars| {
 assert_eq!(slice_grad, vec![2.0, 4.0, 6.0]);
 ```
 
-Errors: differentiation calls return [`DiffError`](error-handling.md): `OrderZero`, or
-`OrderUnsupported` above order 6. Full demo:
+`AutoDiffSingle::differentiate` returns [`DiffError`](error-handling.md) for order zero
+(`OrderZero`) or orders above 6 (`OrderUnsupported`). Full demo:
 [autodiff_scalars.rs](https://github.com/kmolan/multicalc-rust/blob/main/demos/examples/basics/autodiff_scalars.rs).
 
 

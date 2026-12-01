@@ -1228,6 +1228,7 @@ mod reverse {
     };
     use multicalc::scalar::{Dual, Numeric, Primal, ScalarFnN, Tape, TapeVar, VectorFn, constant};
     use multicalc::{scalar_fn, scalar_fn_vec};
+    use multicalc_testkit::problems::RosenbrockObjective;
     use proptest::prelude::*;
 
     const TOL: f64 = 1e-12;
@@ -1464,27 +1465,21 @@ mod reverse {
         assert!((adj.deriv(big_y) - inv_sqrt2).abs() < TOL);
     }
 
-    struct CountingRosenbrock<const N: usize> {
+    struct CountingRosenbrock {
         calls: Cell<usize>,
     }
 
-    impl<const N: usize> ScalarFnN<N> for CountingRosenbrock<N> {
+    impl<const N: usize> ScalarFnN<N> for CountingRosenbrock {
         fn eval<S: Numeric>(&self, point: &[S; N]) -> S {
             self.calls.set(self.calls.get() + 1);
-            let mut sum = S::ZERO;
-            for index in 0..(N - 1) {
-                let term_a = point[index + 1] - point[index] * point[index];
-                let term_b = S::ONE - point[index];
-                sum += S::HUNDRED * term_a * term_a + term_b * term_b;
-            }
-            sum
+            RosenbrockObjective.eval(point)
         }
     }
 
     #[test]
     fn many_input_rosenbrock_runs_in_one_evaluation() {
         const DIM: usize = 16;
-        let objective = CountingRosenbrock::<DIM> {
+        let objective = CountingRosenbrock {
             calls: Cell::new(0),
         };
         let point: [f64; DIM] = core::array::from_fn(|index| -0.5 + 0.1 * index as f64);
@@ -1528,7 +1523,7 @@ mod reverse {
             total
         }
 
-        let mut tape = Tape::try_with_capacity(512).unwrap();
+        let mut tape = Tape::new();
         let mut point: Vec<f64> = (0..64).map(|index| -1.0 + 0.03 * index as f64).collect();
 
         let (initial_val, initial_grad) = tape.value_and_gradient_slice(&point, objective);
@@ -1640,6 +1635,47 @@ mod reverse {
         let adjoints = out.backward();
         assert_eq!(adjoints.deriv(y), 6.0);
         assert_eq!(adjoints.deriv(x), 0.0);
+    }
+
+    #[test]
+    fn reached_zero_adjoint_preserves_nested_derivatives() {
+        let tape = Tape::new();
+        let input = tape.var(Dual::variable(0.0_f64));
+        let sine = input.sin();
+        let derivative = (sine * sine).backward().deriv(input);
+        assert_eq!(derivative.value, 0.0);
+        assert_eq!(derivative.deriv, 2.0);
+
+        let inner_tape = Tape::new();
+        let outer_tape = Tape::new();
+        let inner_input = inner_tape.var(0.0_f64);
+        let outer_input = outer_tape.var(inner_input);
+        let sine = outer_input.sin();
+        let derivative = (sine * sine).backward().deriv(outer_input);
+        assert_eq!(derivative.value(), 0.0);
+        assert_eq!(derivative.backward().deriv(inner_input), 2.0);
+    }
+
+    #[test]
+    fn reached_zero_adjoint_propagates_a_singularity() {
+        let tape = Tape::new();
+        let input = tape.var(0.0_f64);
+        let output = input.sqrt() * input.sqrt();
+        assert!(output.backward().deriv(input).is_nan());
+    }
+
+    #[test]
+    fn powf_preserves_mixed_derivative_at_zero_exponent() {
+        let tape = Tape::new();
+        let base = tape.var(Dual::constant(2.0_f64));
+        let exponent = tape.var(Dual::variable(0.0_f64));
+        let base_derivative = base.powf(exponent).backward().deriv(base);
+        assert_eq!(base_derivative.value, 0.0);
+        assert_eq!(base_derivative.deriv, 0.5);
+
+        let tape = Tape::new();
+        let zero = tape.var(0.0_f64);
+        assert_eq!(zero.powf(TapeVar::ZERO).backward().deriv(zero), 0.0);
     }
 
     #[test]
@@ -1827,20 +1863,6 @@ mod reverse {
         let huge_deriv = huge.tanh().backward().deriv(huge);
         assert!(huge_deriv.is_finite());
         assert_eq!(huge_deriv, 0.0_f32);
-    }
-
-    #[test]
-    fn try_with_capacity_and_try_reserve_reject_overflow_without_panicking() {
-        assert!(Tape::<f64>::try_with_capacity(usize::MAX).is_none());
-        assert!(Tape::<f64>::try_with_capacity(isize::MAX as usize).is_none());
-
-        let zero_tape = Tape::<f64>::try_with_capacity(0);
-        assert!(zero_tape.is_some());
-
-        let mut tape = Tape::<f64>::try_with_capacity(64).unwrap();
-        assert!(tape.is_empty());
-        assert!(tape.try_reserve(usize::MAX).is_none());
-        assert!(tape.try_reserve(32).is_some());
     }
 
     #[test]

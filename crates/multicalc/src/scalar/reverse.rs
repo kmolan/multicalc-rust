@@ -40,7 +40,8 @@ enum Node<T: Numeric> {
 /// Register inputs with [`Tape::var`], [`Tape::vars`], or [`Tape::vars_array`], evaluate a
 /// generic [`Numeric`] expression to produce an output [`TapeVar`], and call
 /// [`TapeVar::backward`] to obtain all partial derivatives in one reverse sweep. Call
-/// [`Tape::clear`] between optimization iterations to reuse the backing allocation.
+/// [`Tape::clear`] between optimization iterations to reuse the recorded-node buffer. Each
+/// reverse sweep of a tracked output allocates its own adjoint values and reachability flags.
 ///
 /// ```
 /// use multicalc::{Numeric, Tape};
@@ -91,45 +92,6 @@ impl<T: Numeric> Tape<T> {
         Tape {
             nodes: RefCell::new(Vec::new()),
         }
-    }
-
-    /// Creates an empty tape with pre-allocated capacity for `capacity` nodes.
-    ///
-    /// Returns `None` if reserving `capacity` nodes fails (for example, if the requested capacity
-    /// overflows or the allocator cannot satisfy the request).
-    ///
-    /// ```
-    /// use multicalc::Tape;
-    ///
-    /// let tape: Tape<f64> = Tape::try_with_capacity(64).unwrap();
-    /// assert!(tape.is_empty());
-    /// assert!(Tape::<f64>::try_with_capacity(usize::MAX).is_none());
-    /// ```
-    #[inline]
-    #[must_use]
-    pub fn try_with_capacity(capacity: usize) -> Option<Self> {
-        let mut nodes = Vec::new();
-        nodes.try_reserve_exact(capacity).ok()?;
-        Some(Tape {
-            nodes: RefCell::new(nodes),
-        })
-    }
-
-    /// Reserves capacity for at least `additional` more nodes to be recorded without reallocating.
-    ///
-    /// Returns `None` if reserving fails (for example, on capacity overflow or allocation failure).
-    ///
-    /// ```
-    /// use multicalc::Tape;
-    ///
-    /// let mut tape: Tape<f64> = Tape::new();
-    /// assert!(tape.try_reserve(64).is_some());
-    /// assert!(tape.try_reserve(usize::MAX).is_none());
-    /// ```
-    #[inline]
-    #[must_use]
-    pub fn try_reserve(&mut self, additional: usize) -> Option<()> {
-        self.nodes.get_mut().try_reserve(additional).ok()
     }
 
     /// Registers one independent variable on the tape.
@@ -238,7 +200,7 @@ impl<T: Numeric> Tape<T> {
     }
 
     /// Evaluates `function` at `point` and returns `(value, gradient)` in one forward evaluation
-    /// and one reverse sweep, reusing this tape's backing storage.
+    /// and one reverse sweep, reusing the recorded-node buffer.
     ///
     /// ```
     /// use multicalc::{Tape, scalar_fn};
@@ -264,7 +226,7 @@ impl<T: Numeric> Tape<T> {
     }
 
     /// Computes the gradient of `function` at `point` in one forward evaluation and one reverse
-    /// sweep, reusing this tape's backing storage.
+    /// sweep, reusing the recorded-node buffer.
     ///
     /// ```
     /// use multicalc::{Tape, scalar_fn};
@@ -285,9 +247,10 @@ impl<T: Numeric> Tape<T> {
     }
 
     /// Evaluates a slice-based objective `function` at `point` and returns `(value, gradient)` in
-    /// one forward evaluation and one reverse sweep, reusing this tape's backing storage.
+    /// one forward evaluation and one reverse sweep, reusing the recorded-node buffer.
     ///
     /// Use this for many-input optimization objectives whose input length is determined at runtime.
+    /// This method allocates vectors for the input handles and the returned gradient.
     /// If `function` mixes variables from another [`Tape`] or returns a variable tracked on a
     /// different tape, every gradient entry is `NaN` so callers can detect the invalid objective.
     ///
@@ -320,7 +283,8 @@ impl<T: Numeric> Tape<T> {
     }
 
     /// Computes the gradient of a slice-based objective `function` at `point` in one forward
-    /// evaluation and one reverse sweep, reusing this tape's backing storage.
+    /// evaluation and one reverse sweep, reusing the recorded-node buffer. See
+    /// [`Self::value_and_gradient_slice`] for allocation details.
     ///
     /// If `function` mixes variables from another [`Tape`] or returns a variable tracked on a
     /// different tape, every gradient entry is `NaN`.
@@ -613,6 +577,7 @@ impl<'tape, T: Numeric> TapeVar<'tape, T> {
 
     /// Sweeps the tape backward from this variable with an explicit `seed` adjoint, computing the
     /// scaled gradient `seed · ∇self` (useful for vector-Jacobian products).
+    /// A tracked variable's sweep allocates adjoint values and reachability flags.
     ///
     /// ```
     /// use multicalc::Tape;
@@ -695,7 +660,7 @@ impl<'tape, T: Numeric> Adjoints<'tape, T> {
     ///
     /// Returns `NaN` if the differentiated output or `var` was poisoned by a cross-tape mismatch.
     /// Returns zero if `var` is a constant, belongs to a different tape from a valid output, or
-    /// was recorded after the differentiated output.
+    /// was not reached by the reverse sweep.
     ///
     /// ```
     /// use multicalc::Tape;
@@ -1202,54 +1167,19 @@ impl<'tape, T: Numeric> Numeric for TapeVar<'tape, T> {
     #[inline]
     fn powf(self, n: Self) -> Self {
         let value = self.value.powf(n.value);
-        let partial_base = || {
-            if n.value == T::ZERO {
-                T::ZERO
-            } else {
-                n.value * self.value.powf(n.value - T::ONE)
-            }
+        let partial_base = if self.value == T::ZERO && n.value == T::ZERO {
+            T::ZERO
+        } else {
+            n.value * self.value.powf(n.value - T::ONE)
         };
-        let partial_exp = || {
-            // For base == 0 and positive exponent, 0^q is identically 0 in a neighborhood of n,
-            // so ∂(0^n)/∂n = 0 rather than 0 * ln(0) = NaN.
-            if self.value == T::ZERO && n.value > T::ZERO {
-                T::ZERO
-            } else {
-                value * self.value.log()
-            }
+        // For base == 0 and positive exponent, 0^q is identically 0 in a neighborhood of n,
+        // so ∂(0^n)/∂n = 0 rather than 0 * ln(0) = NaN.
+        let partial_exp = if self.value == T::ZERO && n.value > T::ZERO {
+            T::ZERO
+        } else {
+            value * self.value.log()
         };
-        match (self.origin, n.origin) {
-            (Origin::Poisoned, _) | (_, Origin::Poisoned) => TapeVar::poisoned(),
-            (Origin::Constant, Origin::Constant) => TapeVar::constant(value),
-            (Origin::Tracked { tape, index }, Origin::Constant) => {
-                tape.push_unary(value, index, partial_base())
-            }
-            (Origin::Constant, Origin::Tracked { tape, index }) => {
-                tape.push_unary(value, index, partial_exp())
-            }
-            (
-                Origin::Tracked {
-                    tape: left_tape,
-                    index: left_index,
-                },
-                Origin::Tracked {
-                    tape: right_tape,
-                    index: right_index,
-                },
-            ) => {
-                if core::ptr::eq(left_tape, right_tape) {
-                    left_tape.push_binary(
-                        value,
-                        left_index,
-                        right_index,
-                        partial_base(),
-                        partial_exp(),
-                    )
-                } else {
-                    TapeVar::poisoned()
-                }
-            }
-        }
+        record_binary(self, n, value, partial_base, partial_exp)
     }
 
     #[inline]
