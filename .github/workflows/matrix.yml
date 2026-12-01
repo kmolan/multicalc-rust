@@ -93,6 +93,7 @@ jobs:
           if ! sudo -E dpkg -i ~/qemu-packages/*.deb; then
             $apt_get update
             $apt_get clean
+            $apt_get install -y --fix-broken --no-install-recommends
             $apt_get install -y --fix-broken --no-install-recommends --download-only ${{ matrix.qemu }}
             mkdir -p ~/qemu-packages
             cp /var/cache/apt/archives/*.deb ~/qemu-packages/
