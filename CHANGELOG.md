@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `CostGrid::cost_at` does for cost (#380).
 - `PrmWorkspace::edge` returns one roadmap edge as `(from, to, cost)`, or `None` past `edge_count()`, so callers can inspect the PRM graph (#381).
 - `JointDescription::effort_limit` and `JointDescription::velocity_limit` return the URDF `<limit>` `effort` and `velocity`, `None` when absent or for MJCF (#382).
+- `Pid::proportional_gain`, `Pid::integral_gain`, `Pid::derivative_gain`, `Pid::timestep` and `Pid::output_limits` return the configured gains, timestep and `(minimum, maximum)` output limits, so callers can log or check them.
 - `Rk45`, `Rk4`, `Bisection` and `Brent` derive `Debug`, `Clone`, `Copy` and `PartialEq`, like the other configuration types, so a configured solver can be printed, compared and copied; `Rk4` also derives `Default` (#385).
 - `Svd::numerical_rank`: the rank at the default cutoff `max(M, N) · ε · σ_max` that
   `pseudo_inverse` and `solve` use, so callers no longer pick a tolerance for `rank`.
