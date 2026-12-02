@@ -231,4 +231,40 @@ impl<T: Numeric> Pid<T> {
     pub fn integral(&self) -> T {
         self.integral
     }
+
+    /// Returns the proportional gain.
+    #[inline]
+    #[must_use]
+    pub fn proportional_gain(&self) -> T {
+        self.proportional_gain
+    }
+
+    /// Returns the gain on the integral of the error. This is the gain, not the accumulated
+    /// integral returned by [`Pid::integral`].
+    #[inline]
+    #[must_use]
+    pub fn integral_gain(&self) -> T {
+        self.integral_gain
+    }
+
+    /// Returns the derivative gain.
+    #[inline]
+    #[must_use]
+    pub fn derivative_gain(&self) -> T {
+        self.derivative_gain
+    }
+
+    /// Returns the fixed timestep.
+    #[inline]
+    #[must_use]
+    pub fn timestep(&self) -> T {
+        self.timestep
+    }
+
+    /// Returns the output limits as `(minimum, maximum)`. Infinite values mean unbounded on that side.
+    #[inline]
+    #[must_use]
+    pub fn output_limits(&self) -> (T, T) {
+        (self.output_minimum, self.output_maximum)
+    }
 }
