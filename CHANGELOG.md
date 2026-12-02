@@ -12,10 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tape-based reverse-mode automatic differentiation behind the `alloc` feature: `Tape`, `TapeVar`,
   and `Adjoints` (implementing `Numeric` and `Primal`), plus one-call `gradient` and
   `value_and_gradient` helpers for O(1)-pass gradients of many-input functions (#47).
+- `SE2::normalized` and `SE3::normalized` renormalize the rotation part and keep the translation, removing the drift a long composition chain adds (#377).
 - `LogOddsGrid::belief_at_point` returns a world point's belief, or `None` off the grid, as
   `CostGrid::cost_at` does for cost (#380).
 - `PrmWorkspace::edge` returns one roadmap edge as `(from, to, cost)`, or `None` past `edge_count()`, so callers can inspect the PRM graph (#381).
 - `JointDescription::effort_limit` and `JointDescription::velocity_limit` return the URDF `<limit>` `effort` and `velocity`, `None` when absent or for MJCF (#382).
+- `Pid::proportional_gain`, `Pid::integral_gain`, `Pid::derivative_gain`, `Pid::timestep` and `Pid::output_limits` return the configured gains, timestep and `(minimum, maximum)` output limits, so callers can log or check them.
 - `Rk45`, `Rk4`, `Bisection` and `Brent` derive `Debug`, `Clone`, `Copy` and `PartialEq`, like the other configuration types, so a configured solver can be printed, compared and copied; `Rk4` also derives `Default` (#385).
 - `Svd::numerical_rank`: the rank at the default cutoff `max(M, N) · ε · σ_max` that
   `pseudo_inverse` and `solve` use, so callers no longer pick a tolerance for `rank`.
@@ -27,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   @Thiago316316 (#212)
 - **Heap-backed Hessian.** With the `alloc` feature, `Hessian::evaluate_on_heap` returns the
   Hessian as a `Vec<Vec<_>>`, so a large result does not live on the stack. @Thiago316316 (#219)
+- `MahonyFilter::proportional_gain` and `integral_gain`, and `MadgwickFilter::correction_gain` and
+  `bias_gain`, read back the gains set by the `with_*` builders (#379).
 
 ### Fixed
 

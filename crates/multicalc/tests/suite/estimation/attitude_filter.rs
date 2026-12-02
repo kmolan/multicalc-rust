@@ -847,3 +847,35 @@ fn madgwick_single_precision_round_trips_exp_and_log() {
     let turned = filter.orientation();
     assert!(angle_between_f32(SO3::exp(turned.log()), turned) < 1e-5);
 }
+
+#[test]
+fn gain_getters_report_the_defaults_and_round_trip_the_builders() {
+    let mahony = MahonyFilter::new(SO3::<f64>::identity());
+    assert_eq!(mahony.proportional_gain(), 1.0);
+    assert_eq!(mahony.integral_gain(), 0.1);
+    let mahony = mahony.with_proportional_gain(2.5).with_integral_gain(0.7);
+    assert_eq!(mahony.proportional_gain(), 2.5);
+    assert_eq!(mahony.integral_gain(), 0.7);
+
+    let madgwick = MadgwickFilter::new(SO3::<f64>::identity());
+    assert_eq!(madgwick.correction_gain(), 0.1);
+    assert_eq!(madgwick.bias_gain(), 0.01);
+    let madgwick = madgwick.with_correction_gain(0.3).with_bias_gain(0.05);
+    assert_eq!(madgwick.correction_gain(), 0.3);
+    assert_eq!(madgwick.bias_gain(), 0.05);
+}
+
+#[test]
+fn gain_getters_round_trip_in_single_precision() {
+    let mahony = MahonyFilter::new(SO3::<f32>::identity())
+        .with_proportional_gain(2.5_f32)
+        .with_integral_gain(0.25_f32);
+    assert_eq!(mahony.proportional_gain(), 2.5_f32);
+    assert_eq!(mahony.integral_gain(), 0.25_f32);
+
+    let madgwick = MadgwickFilter::new(SO3::<f32>::identity())
+        .with_correction_gain(0.3_f32)
+        .with_bias_gain(0.05_f32);
+    assert_eq!(madgwick.correction_gain(), 0.3_f32);
+    assert_eq!(madgwick.bias_gain(), 0.05_f32);
+}
