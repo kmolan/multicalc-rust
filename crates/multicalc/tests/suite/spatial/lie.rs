@@ -566,6 +566,45 @@ fn so2_normalized_removes_composition_drift() {
 }
 
 #[test]
+fn se2_normalized_removes_composition_drift() {
+    let step = SE2::<f64>::from_parts(SO2::from_angle(0.3), Vector::new([0.1, 0.0]));
+    let mut pose = SE2::<f64>::identity();
+
+    for _ in 0..10_000 {
+        pose = pose.compose(step);
+    }
+
+    let tolerance = <f64 as multicalc::Numeric>::EPSILON;
+    let drifted_norm = pose.rotation().norm();
+    assert!((drifted_norm - 1.0).abs() > tolerance);
+
+    let normalized = pose.normalized();
+    assert!((normalized.rotation().norm() - 1.0).abs() <= tolerance);
+    assert_eq!(normalized.translation(), pose.translation());
+}
+
+#[test]
+fn se3_normalized_removes_composition_drift() {
+    let step = SE3::<f64>::from_parts(
+        SO3::exp(Vector::new([0.3, 0.2, 0.1])),
+        Vector::new([0.1, 0.0, 0.05]),
+    );
+    let mut pose = SE3::<f64>::identity();
+
+    for _ in 0..10_000 {
+        pose = pose.compose(step);
+    }
+
+    let tolerance = 4.0 * <f64 as multicalc::Numeric>::EPSILON;
+    let drifted_norm = pose.rotation().quaternion().norm();
+    assert!((drifted_norm - 1.0).abs() > tolerance);
+
+    let normalized = pose.normalized();
+    assert!((normalized.rotation().quaternion().norm() - 1.0).abs() <= tolerance);
+    assert_eq!(normalized.translation(), pose.translation());
+}
+
+#[test]
 fn so2_norm() {
     let tolerance = <f64 as multicalc::Numeric>::EPSILON;
 

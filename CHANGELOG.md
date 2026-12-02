@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `SE2::normalized` and `SE3::normalized` renormalize the rotation part and keep the translation, removing the drift a long composition chain adds (#377).
 - `LogOddsGrid::belief_at_point` returns a world point's belief, or `None` off the grid, as
   `CostGrid::cost_at` does for cost (#380).
 - `PrmWorkspace::edge` returns one roadmap edge as `(from, to, cost)`, or `None` past `edge_count()`, so callers can inspect the PRM graph (#381).

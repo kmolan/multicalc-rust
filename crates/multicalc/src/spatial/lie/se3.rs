@@ -52,6 +52,14 @@ impl<T: Numeric> SE3<T> {
         self.translation
     }
 
+    /// The same transform with its rotation renormalized to unit norm, removing the drift a long
+    /// composition chain adds. The translation is unchanged.
+    #[inline]
+    #[must_use]
+    pub fn normalized(self) -> Self {
+        Self::from_parts(self.rotation.normalized(), self.translation)
+    }
+
     /// Composition (also available as `*`).
     #[inline]
     #[must_use]
