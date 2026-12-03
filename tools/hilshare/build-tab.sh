@@ -37,10 +37,11 @@ for app in arm drone mobile_and_policy; do
         cargo build --release --features "$app"
     cp target/thumbv7em-none-eabihf/release/multicalc-hilshare "target/tab/multicalc-hilshare-$app-nrf52840-dk.elf"
     # The fixed addresses of the Nucleo-H753ZI kernel: app flash from 0x08100000 (with the TBF
-    # header) and app RAM from 0x20004000.
+    # header) and app RAM from 0x20008000. The MPU gives a block of 32 KB at most at 0x20004000,
+    # and of 64 KB at most at 0x20008000.
     HILSHARE_BOARD=nucleo-h753zi \
         LIBTOCK_LINKER_FLASH=0x08100000 LIBTOCK_LINKER_FLASH_LENGTH=511K \
-        LIBTOCK_LINKER_RAM=0x20004000 LIBTOCK_LINKER_RAM_LENGTH=112K \
+        LIBTOCK_LINKER_RAM=0x20008000 LIBTOCK_LINKER_RAM_LENGTH=96K \
         cargo build --release --features "$app"
     cp target/thumbv7em-none-eabihf/release/multicalc-hilshare "target/tab/multicalc-hilshare-$app-nucleo-h753zi.elf"
     # The fixed addresses of the XIAO kernel: app flash from 0x42100000 (with the TBF header) and
