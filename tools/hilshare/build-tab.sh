@@ -1,6 +1,8 @@
 #!/bin/sh
-# Builds each app one time for each board, and packages each app as
-# target/tab/multicalc-hilshare-<app>.tab: cortex-m4 for the Nucleo-F411RE,
+# Builds each app one time for each board, and packages each build as
+# target/tab/multicalc-hilshare-<app>-<board>.tab with the one TBF of that board. Five TBFs of one
+# app pass the 1048576 bytes of a HILShare TAB, because each Arm TBF pads to 256 KB. The TBFs are
+# cortex-m4 for the Nucleo-F411RE,
 # cortex-m4.0x10040080.0x20008000 for the Raspberry Pi Pico 2, rv32imc.0x42100080.0x3FCA0000
 # for the XIAO ESP32-C3, cortex-m4.0x00040080.0x20010000 for the nRF52840-DK and cortex-m7 for the
 # Nucleo-H753ZI. The ELF of each build is target/tab/multicalc-hilshare-<app>-<board>.elf,
@@ -48,13 +50,14 @@ for app in arm drone mobile_and_policy; do
         LIBTOCK_LINKER_RAM=0x3FCA0000 LIBTOCK_LINKER_RAM_LENGTH=248K \
         cargo build --release --target riscv32imc-unknown-none-elf --features "$app"
     cp target/riscv32imc-unknown-none-elf/release/multicalc-hilshare "target/tab/multicalc-hilshare-$app-xiao-esp32c3.elf"
-    elf2tab --kernel-major 2 --kernel-minor 3 \
-        --package-name "multicalc-hilshare-$app" \
-        --stack 49152 --minimum-footer-size 256 \
-        --output-file "target/tab/multicalc-hilshare-$app.tab" \
-        "target/tab/multicalc-hilshare-$app-nucleo-f411re.elf,cortex-m4" \
-        "target/tab/multicalc-hilshare-$app-raspberry-pi-pico-2.elf,cortex-m4.0x10040080.0x20008000" \
-        "target/tab/multicalc-hilshare-$app-xiao-esp32c3.elf,rv32imc.0x42100080.0x3FCA0000" \
-        "target/tab/multicalc-hilshare-$app-nrf52840-dk.elf,cortex-m4.0x00040080.0x20010000" \
-        "target/tab/multicalc-hilshare-$app-nucleo-h753zi.elf,cortex-m7"
+    for board_tbf in nucleo-f411re:cortex-m4 raspberry-pi-pico-2:cortex-m4.0x10040080.0x20008000 \
+        xiao-esp32c3:rv32imc.0x42100080.0x3FCA0000 nrf52840-dk:cortex-m4.0x00040080.0x20010000 \
+        nucleo-h753zi:cortex-m7; do
+        board=${board_tbf%%:*}
+        elf2tab --kernel-major 2 --kernel-minor 3 \
+            --package-name "multicalc-hilshare-$app" \
+            --stack 49152 --minimum-footer-size 256 \
+            --output-file "target/tab/multicalc-hilshare-$app-$board.tab" \
+            "target/tab/multicalc-hilshare-$app-$board.elf,${board_tbf#*:}"
+    done
 done
