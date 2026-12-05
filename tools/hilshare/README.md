@@ -1,9 +1,10 @@
 # hilshare
 
-`multicalc` as three [Tock](https://tockos.org) apps on the three [HILShare](https://github.com/hilshare/action)
+`multicalc` as three [Tock](https://tockos.org) apps on the five [HILShare](https://github.com/hilshare/action)
 boards: the Nucleo-F411RE (Cortex-M4F at 100 MHz), the Raspberry Pi Pico 2 (Cortex-M33 at
-150 MHz) and the XIAO ESP32-C3 (RV32IMC at 160 MHz). The Nucleo runs HILShare kernel `0.3.1` and
-the Pico 2 kernel `0.3.0`, which give the FPU to the process, and the XIAO runs kernel `0.2.0`.
+150 MHz), the XIAO ESP32-C3 (RV32IMC at 160 MHz), the nRF52840-DK (Cortex-M4F at 64 MHz) and the
+Nucleo-H753ZI (Cortex-M7 at 400 MHz). Each board runs HILShare kernel `0.5.0`. The kernels of the
+four Arm boards give the FPU to the process.
 `embedded-smoke` runs the same math under QEMU; these apps run it on silicon and time it.
 
 A dev-only crate (`publish = false`) in its own workspace. It links
@@ -29,7 +30,7 @@ HILSHARE_RESULT=PASS
 |---|---|
 | `us` | The warm figure in microseconds, less `overhead_us`. The budget judges this figure |
 | `worst_us` | The worst of the seven warm figures in microseconds, less `overhead_us` |
-| `budget_us` | The budget of the check on this board, from `CHECKS` in `src/checks/mod.rs` |
+| `budget_us` | The budget of the check on this board, from `CHECKS` in `src/checks.rs` |
 | `overhead_us` | The round trip of the system call that the app subtracted: the warm figure of `cycle_counter_overhead` in this run. `0` on the two counter checks |
 | `cycles` | The warm figure in cycles, less the round trip |
 | `worst_cycles` | The worst warm figure in cycles, less the round trip |
@@ -65,9 +66,10 @@ tools/hilshare/build-tab.sh
 
 Build through the script. It sets `RUSTFLAGS`, which replaces the `embedded-smoke` linker flags in
 the `.cargo/config.toml` of the repository root. It builds each app one time for each board, at
-the addresses of that kernel. It packs the three TBFs of each app in
-`tools/hilshare/target/tab/multicalc-hilshare-<app>.tab`, with the ELF and the TBF of each board
-beside it. The Arm builds are hard-float.
+the addresses of that kernel. It packs each build in
+`tools/hilshare/target/tab/multicalc-hilshare-<app>-<board>.tab`, with its ELF and its TBF beside
+it. One TAB with the five TBFs of an app passes the 1048576 bytes of a HILShare TAB, because each
+Arm TBF pads to 256 KB. The Arm builds are hard-float.
 
 ## In CI, and on the board
 
@@ -75,13 +77,13 @@ beside it. The Arm builds are hard-float.
 change to an API that a check calls must keep this crate building.
 
 CI does not run the app on a board. A maintainer starts the `Board` workflow by hand
-(`.github/workflows/board.yml`). It builds the three TABs and runs each on the three boards through
+(`.github/workflows/board.yml`). It builds the TABs and runs each app on the five boards through
 `hilshare/action@v1`. A red run blocks nothing; a maintainer investigates it.
 
 ## Budgets
 
 A budget is `ceil(1.1 × us)` of the figure measured on its board, in `CHECKS` in
-`src/checks/mod.rs`. On the Nucleo-F411RE and the XIAO ESP32-C3, the figures repeat from run to run
+`src/checks.rs`. On the Nucleo-F411RE and the XIAO ESP32-C3, the figures repeat from run to run
 of one build, so the 10% is margin for the code layout, not for noise.
 
 On the Raspberry Pi Pico 2, a budget is `ceil(1.5 × us)` of the highest figure of the runs. The

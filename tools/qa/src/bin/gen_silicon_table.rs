@@ -20,10 +20,12 @@ const USAGE: &str =
     "usage: gen_silicon_table --commit <sha> --date <YYYY-MM-DD> <run directory>...";
 
 /// Each board: its artifact suffix, its name, its core.
-const BOARDS: [(&str, &str, &str); 3] = [
+const BOARDS: [(&str, &str, &str); 5] = [
     ("nucleo-f411re", "Nucleo-F411RE", "Cortex-M4F"),
     ("raspberry-pi-pico-2", "Raspberry Pi Pico 2", "Cortex-M33"),
     ("xiao-esp32c3", "XIAO ESP32-C3", "RV32IMC"),
+    ("nrf52840-dk", "nRF52840-DK", "Cortex-M4F"),
+    ("nucleo-h753zi", "Nucleo-H753ZI", "Cortex-M7"),
 ];
 
 /// The two counter checks: calibration, not results, so the table leaves them out.
@@ -283,8 +285,8 @@ impl Measurements {
     fn render(&self, commit: &str, date: &str, run_count: usize) -> String {
         let mut body = format!(
             "Commit `{commit}`, {date}, {run_count} runs. Rust 1.92, `opt-level = 3`. `f32` runs on the FPU\n\
-             of the Nucleo-F411RE and the Raspberry Pi Pico 2; `f64` runs in software on each board, and the\n\
-             XIAO ESP32-C3 has no FPU. Each cell is the best and the worst time of seven repeats.\n\n\
+             of the four Arm boards; `f64` runs in software on each board, and the XIAO ESP32-C3 has no\n\
+             FPU. Each cell is the best and the worst time of seven repeats.\n\n\
              | Board | Core | Clock |\n|---|---|---:|\n"
         );
         for (suffix, name, core) in BOARDS {
@@ -298,7 +300,9 @@ impl Measurements {
         for (_, name, _) in BOARDS {
             let _ = write!(body, " {name} |");
         }
-        body.push_str("\n|---|---|---:|---:|---:|\n");
+        body.push_str("\n|---|---|");
+        body.push_str(&"---:|".repeat(BOARDS.len()));
+        body.push('\n');
         for (app, check, description, scalar) in CHECKS {
             let _ = write!(body, "| {description} | {scalar} |");
             for (suffix, _, _) in BOARDS {

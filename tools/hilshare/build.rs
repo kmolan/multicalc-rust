@@ -1,4 +1,10 @@
-const BOARDS: [&str; 3] = ["nucleo-f411re", "raspberry-pi-pico-2", "xiao-esp32c3"];
+const BOARDS: [&str; 5] = [
+    "nucleo-f411re",
+    "raspberry-pi-pico-2",
+    "xiao-esp32c3",
+    "nrf52840-dk",
+    "nucleo-h753zi",
+];
 
 fn main() {
     println!("cargo:rerun-if-env-changed=HILSHARE_BOARD");
