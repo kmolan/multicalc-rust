@@ -1217,3 +1217,769 @@ mod function {
         assert!(f64::abs(column[1].deriv) < 1e-12);
     }
 }
+
+#[cfg(feature = "alloc")]
+mod reverse {
+    use core::cell::Cell;
+
+    use multicalc::numerical_derivative::{
+        AutoDiffMulti, DerivatorMultiVariable, FiniteDifferenceMulti, Jacobian, gradient,
+        value_and_gradient,
+    };
+    use multicalc::scalar::{Dual, Numeric, Primal, ScalarFnN, Tape, TapeVar, VectorFn, constant};
+    use multicalc::{scalar_fn, scalar_fn_vec};
+    use multicalc_testkit::problems::RosenbrockObjective;
+    use proptest::prelude::*;
+
+    const TOL: f64 = 1e-12;
+
+    #[test]
+    fn reverse_gradient_matches_forward_mode_and_finite_differences() {
+        let function = scalar_fn!(|point: &[f64; 3]| point[1] * point[0].sin()
+            + point[0] * point[1].cos()
+            + point[0] * point[1] * point[2].exp());
+        let point = [1.0_f64, 2.0, 0.5];
+
+        let (value, reverse_grad) = value_and_gradient(&function, &point);
+        assert!((value - function.eval(&point)).abs() < TOL);
+        assert_eq!(gradient(&function, &point), reverse_grad);
+
+        let forward = AutoDiffMulti::default();
+        let finite_diff = FiniteDifferenceMulti::default();
+        for (index, &rev_deriv) in reverse_grad.iter().enumerate() {
+            let expected_forward = forward
+                .first_partial_derivative(&function, index, &point)
+                .unwrap();
+            let expected_fd = finite_diff
+                .first_partial_derivative(&function, index, &point)
+                .unwrap();
+            assert!((rev_deriv - expected_forward).abs() < TOL);
+            assert!((rev_deriv - expected_fd).abs() < 1e-5);
+        }
+
+        // Tape and TapeVar direct usage + Primal projection
+        let tape = Tape::new();
+        let vars = tape.vars_array(&point);
+        let out = function.eval(&vars);
+        assert!((out.to_f64() - value).abs() < TOL);
+        let adjoints = out.backward();
+        for index in 0..3 {
+            assert!((adjoints.deriv(vars[index]) - reverse_grad[index]).abs() < TOL);
+        }
+        let _: TapeVar<'_, f64> = vars[0];
+    }
+
+    macro_rules! check_unary_op {
+        ($x:expr, |$v:ident| $body:expr, $tol:expr) => {{
+            let dual_out = {
+                let $v = Dual::variable($x);
+                $body
+            };
+            let tape = Tape::new();
+            let var = tape.var($x);
+            let rev_out = {
+                let $v = var;
+                $body
+            };
+            let rev_deriv = rev_out.backward().deriv(var);
+            assert!(
+                (rev_out.value() - dual_out.value).abs() < $tol,
+                "value mismatch for {}: rev={} dual={}",
+                stringify!($body),
+                rev_out.value(),
+                dual_out.value
+            );
+            assert!(
+                (rev_deriv - dual_out.deriv).abs() < $tol,
+                "deriv mismatch for {}: rev={} dual={}",
+                stringify!($body),
+                rev_deriv,
+                dual_out.deriv
+            );
+        }};
+    }
+
+    macro_rules! check_binary_op {
+        ($x:expr, $y:expr, |$a:ident, $b:ident| $body:expr, $tol:expr) => {{
+            let dual_dx = {
+                let $a = Dual::variable($x);
+                let $b = Dual::constant($y);
+                $body
+            };
+            let dual_dy = {
+                let $a = Dual::constant($x);
+                let $b = Dual::variable($y);
+                $body
+            };
+            let tape = Tape::new();
+            let var_a = tape.var($x);
+            let var_b = tape.var($y);
+            let rev_out = {
+                let $a = var_a;
+                let $b = var_b;
+                $body
+            };
+            let adjoints = rev_out.backward();
+            assert!(
+                (rev_out.value() - dual_dx.value).abs() < $tol,
+                "value mismatch for {}: rev={} dual={}",
+                stringify!($body),
+                rev_out.value(),
+                dual_dx.value
+            );
+            assert!(
+                (adjoints.deriv(var_a) - dual_dx.deriv).abs() < $tol,
+                "dx mismatch for {}: rev={} dual={}",
+                stringify!($body),
+                adjoints.deriv(var_a),
+                dual_dx.deriv
+            );
+            assert!(
+                (adjoints.deriv(var_b) - dual_dy.deriv).abs() < $tol,
+                "dy mismatch for {}: rev={} dual={}",
+                stringify!($body),
+                adjoints.deriv(var_b),
+                dual_dy.deriv
+            );
+        }};
+    }
+
+    #[test]
+    fn all_unary_and_binary_numeric_ops_match_dual() {
+        // Arithmetic with constants on both sides and unary negation
+        check_unary_op!(1.7_f64, |x| -x, TOL);
+        check_unary_op!(1.7_f64, |x| x + Numeric::from_f64(2.5), TOL);
+        check_unary_op!(1.7_f64, |x| constant(2.5) + x, TOL);
+        check_unary_op!(1.7_f64, |x| x - Numeric::from_f64(2.5), TOL);
+        check_unary_op!(1.7_f64, |x| constant(2.5) - x, TOL);
+        check_unary_op!(1.7_f64, |x| x * Numeric::from_f64(2.5), TOL);
+        check_unary_op!(1.7_f64, |x| constant(2.5) * x, TOL);
+        check_unary_op!(1.7_f64, |x| x / Numeric::from_f64(2.5), TOL);
+        check_unary_op!(1.7_f64, |x| constant(2.5) / x, TOL);
+
+        // Compound assignment operators
+        check_binary_op!(
+            1.7_f64,
+            2.3_f64,
+            |a, b| {
+                let mut acc = a;
+                acc += b;
+                acc *= a;
+                acc -= b;
+                acc /= a + b;
+                acc
+            },
+            TOL
+        );
+
+        // Elementary & transcendental unary ops
+        check_unary_op!(2.3_f64, |x| x.abs(), TOL);
+        check_unary_op!(-2.3_f64, |x| x.abs(), TOL);
+        check_unary_op!(0.0_f64, |x| x.abs(), TOL);
+        check_unary_op!(3.5_f64, |x| x.sqrt(), TOL);
+        check_unary_op!(27.0_f64, |x| x.cbrt(), TOL);
+        check_unary_op!(-8.0_f64, |x| x.cbrt(), TOL);
+        check_unary_op!(0.7_f64, |x| x.sin(), TOL);
+        check_unary_op!(0.7_f64, |x| x.cos(), TOL);
+        check_unary_op!(0.7_f64, |x| x.tan(), TOL);
+        check_unary_op!(1.3_f64, |x| x.exp(), TOL);
+        check_unary_op!(0.03_f64, |x| x.expm1(), TOL);
+        check_unary_op!(2.4_f64, |x| x.log(), TOL);
+        check_unary_op!(0.25_f64, |x| x.ln_1p(), TOL);
+        check_unary_op!(7.0_f64, |x| x.log2(), TOL);
+        check_unary_op!(7.0_f64, |x| x.log10(), TOL);
+        check_unary_op!(0.4_f64, |x| x.atan(), TOL);
+        check_unary_op!(0.4_f64, |x| x.asin(), TOL);
+        check_unary_op!(0.4_f64, |x| x.acos(), TOL);
+        check_unary_op!(0.8_f64, |x| x.sinh(), TOL);
+        check_unary_op!(0.8_f64, |x| x.cosh(), TOL);
+        check_unary_op!(0.8_f64, |x| x.tanh(), 1e-10);
+        check_unary_op!(2.5_f64, |x| x.recip(), TOL);
+        check_unary_op!(2.0_f64, |x| x.powi(4), TOL);
+        check_unary_op!(2.0_f64, |x| x.powi(0), TOL);
+        check_unary_op!(2.0_f64, |x| x.powi(-3), TOL);
+        check_unary_op!(7.5_f64, |x| x.wrap_to_pi(), TOL);
+        check_unary_op!(45.0_f64, |x| x.to_radians(), TOL);
+        check_unary_op!(0.7_f64, |x| x.to_degrees(), TOL);
+
+        // Step & clamping ops
+        check_unary_op!(2.7_f64, |x| x.floor(), TOL);
+        check_unary_op!(2.7_f64, |x| x.ceil(), TOL);
+        check_unary_op!(2.7_f64, |x| x.round(), TOL);
+        check_unary_op!(2.7_f64, |x| x.trunc(), TOL);
+        check_unary_op!(2.7_f64, |x| x.signum(), TOL);
+        check_unary_op!(-2.7_f64, |x| x.signum(), TOL);
+        check_unary_op!(0.5_f64, |x| x.clamp(0.0, 1.0), TOL);
+        check_unary_op!(2.5_f64, |x| x.clamp(0.0, 1.0), TOL);
+        check_unary_op!(-2.5_f64, |x| x.clamp(0.0, 1.0), TOL);
+
+        // Binary ops
+        check_binary_op!(1.5_f64, 2.5_f64, |a, b| a + b, TOL);
+        check_binary_op!(1.5_f64, 2.5_f64, |a, b| a - b, TOL);
+        check_binary_op!(1.5_f64, 2.5_f64, |a, b| a * b, TOL);
+        check_binary_op!(1.5_f64, 2.5_f64, |a, b| a / b, TOL);
+        check_binary_op!(1.5_f64, 2.5_f64, |a, b| a.safe_div(b), TOL);
+        check_binary_op!(1.5_f64, 2.5_f64, |a, b| a.max(b), TOL);
+        check_binary_op!(1.5_f64, 2.5_f64, |a, b| a.min(b), TOL);
+        check_binary_op!(3.0_f64, -1.0_f64, |a, b| a.copysign(b), TOL);
+        check_binary_op!(3.0_f64, 1.0_f64, |a, b| a.copysign(b), TOL);
+        check_binary_op!(1.2_f64, -2.3_f64, |a, b| a.atan2(b), TOL);
+        check_binary_op!(-1.2_f64, -2.3_f64, |a, b| a.atan2(b), TOL);
+        check_binary_op!(3.0_f64, 4.0_f64, |a, b| a.hypot(b), TOL);
+        check_binary_op!(0.0_f64, 0.0_f64, |a, b| a.hypot(b), TOL);
+        check_binary_op!(2.0_f64, 3.5_f64, |a, b| a.powf(b), 1e-10);
+        check_binary_op!(
+            2.0_f64,
+            3.0_f64,
+            |a, b| a.mul_add(b, Numeric::from_f64(1.5)),
+            TOL
+        );
+
+        // Constant exponent / base powf variants, including negative base with integer constant exponent
+        check_unary_op!(2.0_f64, |x| x.powf(Numeric::from_f64(3.5)), 1e-10);
+        let tape = Tape::new();
+        let exp_var = tape.var(2.5_f64);
+        let const_base_pow = TapeVar::constant(3.0_f64).powf(exp_var);
+        let dual_const_base = Dual::constant(3.0_f64).powf(Dual::variable(2.5_f64));
+        assert!((const_base_pow.value() - dual_const_base.value).abs() < 1e-10);
+        assert!((const_base_pow.backward().deriv(exp_var) - dual_const_base.deriv).abs() < 1e-10);
+        let neg_base = tape.var(-2.0_f64);
+        let squared = neg_base.powf(TapeVar::constant(2.0));
+        assert!((squared.value() - 4.0).abs() < TOL);
+        assert!((squared.backward().deriv(neg_base) - (-4.0)).abs() < TOL);
+
+        // Large-argument tanh stays finite and has zero derivative (no cosh overflow)
+        let large = tape.var(100.0_f64);
+        let t = large.tanh();
+        assert!((t.value() - 1.0).abs() < TOL);
+        assert!(t.backward().deriv(large).abs() < TOL);
+
+        // Large-argument hypot stays finite
+        let big_x = tape.var(1e200_f64);
+        let big_y = tape.var(1e200_f64);
+        let hyp = big_x.hypot(big_y);
+        assert!(hyp.is_finite());
+        let adj = hyp.backward();
+        let inv_sqrt2 = 1.0 / 2.0_f64.sqrt();
+        assert!((adj.deriv(big_x) - inv_sqrt2).abs() < TOL);
+        assert!((adj.deriv(big_y) - inv_sqrt2).abs() < TOL);
+    }
+
+    struct CountingRosenbrock {
+        calls: Cell<usize>,
+    }
+
+    impl<const N: usize> ScalarFnN<N> for CountingRosenbrock {
+        fn eval<S: Numeric>(&self, point: &[S; N]) -> S {
+            self.calls.set(self.calls.get() + 1);
+            RosenbrockObjective.eval(point)
+        }
+    }
+
+    #[test]
+    fn many_input_rosenbrock_runs_in_one_evaluation() {
+        const DIM: usize = 16;
+        let objective = CountingRosenbrock {
+            calls: Cell::new(0),
+        };
+        let point: [f64; DIM] = core::array::from_fn(|index| -0.5 + 0.1 * index as f64);
+
+        let (value, reverse_grad) = value_and_gradient(&objective, &point);
+        // Reverse mode computes the full 16-element gradient in a single forward pass.
+        assert_eq!(objective.calls.get(), 1);
+        assert!((value - objective.eval(&point)).abs() < 1e-10);
+
+        let forward = AutoDiffMulti::default();
+        let finite_diff = FiniteDifferenceMulti::default();
+        for (index, &rev_deriv) in reverse_grad.iter().enumerate() {
+            let expected_forward = forward
+                .first_partial_derivative(&objective, index, &point)
+                .unwrap();
+            let expected_fd = finite_diff
+                .first_partial_derivative(&objective, index, &point)
+                .unwrap();
+            assert!(
+                (rev_deriv - expected_forward).abs() < 1e-9,
+                "index {index}: rev={rev_deriv} fwd={expected_forward}",
+            );
+            assert!(
+                (rev_deriv - expected_fd).abs() < 1e-3,
+                "index {index}: rev={rev_deriv} fd={expected_fd}",
+            );
+        }
+    }
+
+    #[test]
+    fn many_input_slice_optimization_and_tape_reuse() {
+        fn objective<S: Numeric>(vars: &[S]) -> S {
+            let mut total = S::ZERO;
+            for index in 0..vars.len() {
+                let diff = vars[index] - S::ONE;
+                total += S::HALF * diff * diff + (vars[index] * vars[index]).ln_1p();
+                if index + 1 < vars.len() {
+                    total += S::from_f64(0.1) * vars[index].sin() * vars[index + 1];
+                }
+            }
+            total
+        }
+
+        let mut tape = Tape::new();
+        let mut point: Vec<f64> = (0..64).map(|index| -1.0 + 0.03 * index as f64).collect();
+
+        let (initial_val, initial_grad) = tape.value_and_gradient_slice(&point, objective);
+        assert_eq!(initial_grad.len(), 64);
+
+        // Verify all 64 partials against central finite differences.
+        let step = 1e-6_f64;
+        for (index, &rev_deriv) in initial_grad.iter().enumerate() {
+            let mut plus = point.clone();
+            let mut minus = point.clone();
+            plus[index] += step;
+            minus[index] -= step;
+            let central_fd = (objective(&plus) - objective(&minus)) / (2.0 * step);
+            assert!(
+                (rev_deriv - central_fd).abs() < 1e-6,
+                "index {index}: rev={rev_deriv} fd={central_fd}",
+            );
+        }
+
+        // Run a few gradient-descent steps reusing the same tape; objective must strictly decrease.
+        let learning_rate = 0.05;
+        let mut prev_val = initial_val;
+        for _ in 0..5 {
+            let grad = tape.gradient_slice(&point, objective);
+            for (coord, &deriv) in point.iter_mut().zip(grad.iter()) {
+                *coord -= learning_rate * deriv;
+            }
+            let (next_val, _) = tape.value_and_gradient_slice(&point, objective);
+            assert!(next_val < prev_val);
+            prev_val = next_val;
+        }
+
+        tape.clear();
+        assert!(tape.is_empty());
+        assert_eq!(tape.len(), 0);
+    }
+
+    #[test]
+    fn diamond_dag_and_repeated_variable_accumulation() {
+        let tape = Tape::new();
+        let x = tape.var(1.7_f64);
+        let y = tape.var(0.8_f64);
+
+        // Cancellation identities: d(x - x)/dx = 0, d(x / x)/dx = 0
+        assert!((x - x).backward().deriv(x).abs() < TOL);
+        assert!((x / x).backward().deriv(x).abs() < TOL);
+
+        // Repeated self-arguments: x + x -> 2, x * x -> 2x, x^x -> x^x (1 + ln x)
+        assert!(((x + x).backward().deriv(x) - 2.0).abs() < TOL);
+        assert!(((x * x).backward().deriv(x) - 3.4).abs() < TOL);
+        let self_pow = x.powf(x);
+        let expected_self_pow = 1.7_f64.powf(1.7) * (1.0 + 1.7_f64.ln());
+        assert!((self_pow.backward().deriv(x) - expected_self_pow).abs() < 1e-10);
+
+        // atan2(x, x) is constant pi/4 for x > 0, so derivative is 0
+        assert!(x.atan2(x).backward().deriv(x).abs() < TOL);
+
+        // Diamond DAG with shared subexpression u = sin(x * y)
+        let shared = (x * y).sin();
+        let diamond = shared * shared + shared.exp() + x * shared;
+        let adjoints = diamond.backward();
+
+        let dual_fn = |a: Dual<f64>, b: Dual<f64>| {
+            let sub = (a * b).sin();
+            sub * sub + sub.exp() + a * sub
+        };
+        let dx_expected = dual_fn(Dual::variable(1.7), Dual::constant(0.8)).deriv;
+        let dy_expected = dual_fn(Dual::constant(1.7), Dual::variable(0.8)).deriv;
+        assert!((adjoints.deriv(x) - dx_expected).abs() < TOL);
+        assert!((adjoints.deriv(y) - dy_expected).abs() < TOL);
+    }
+
+    #[test]
+    fn constant_identity_unused_and_post_output_variables() {
+        struct ConstSeven;
+        impl ScalarFnN<3> for ConstSeven {
+            fn eval<S: Numeric>(&self, _point: &[S; 3]) -> S {
+                S::from_f64(7.0)
+            }
+        }
+        let (val, grad) = value_and_gradient(&ConstSeven, &[1.0, 2.0, 3.0]);
+        assert_eq!(val, 7.0);
+        assert_eq!(grad, [0.0, 0.0, 0.0]);
+
+        let id_fn = scalar_fn!(|point: &[f64; 3]| point[1]);
+        let (val, grad) = value_and_gradient(&id_fn, &[1.0, 2.0, 3.0]);
+        assert_eq!(val, 2.0);
+        assert_eq!(grad, [0.0, 1.0, 0.0]);
+
+        let tape = Tape::new();
+        let x = tape.var(2.0_f64);
+        let out = x * x;
+        let later = tape.var(5.0_f64);
+        let adjoints = out.backward();
+        assert_eq!(adjoints.deriv(x), 4.0);
+        assert_eq!(adjoints.deriv(later), 0.0);
+        assert_eq!(adjoints.deriv(TapeVar::constant(3.0)), 0.0);
+        assert_eq!(TapeVar::constant(9.0_f64).backward().deriv(x), 0.0);
+    }
+
+    #[test]
+    fn dead_branch_singularity_does_not_poison_unrelated_gradients() {
+        let tape = Tape::new();
+        let x = tape.var(0.0_f64);
+        let y = tape.var(3.0_f64);
+        // Records a node with infinite local partial (1 / (2 * 0)), never used by `out`.
+        let _dead = x.sqrt();
+        let out = y * y;
+        let adjoints = out.backward();
+        assert_eq!(adjoints.deriv(y), 6.0);
+        assert_eq!(adjoints.deriv(x), 0.0);
+    }
+
+    #[test]
+    fn reached_zero_adjoint_preserves_nested_derivatives() {
+        let tape = Tape::new();
+        let input = tape.var(Dual::variable(0.0_f64));
+        let sine = input.sin();
+        let derivative = (sine * sine).backward().deriv(input);
+        assert_eq!(derivative.value, 0.0);
+        assert_eq!(derivative.deriv, 2.0);
+
+        let inner_tape = Tape::new();
+        let outer_tape = Tape::new();
+        let inner_input = inner_tape.var(0.0_f64);
+        let outer_input = outer_tape.var(inner_input);
+        let sine = outer_input.sin();
+        let derivative = (sine * sine).backward().deriv(outer_input);
+        assert_eq!(derivative.value(), 0.0);
+        assert_eq!(derivative.backward().deriv(inner_input), 2.0);
+    }
+
+    #[test]
+    fn reached_zero_adjoint_propagates_a_singularity() {
+        let tape = Tape::new();
+        let input = tape.var(0.0_f64);
+        let output = input.sqrt() * input.sqrt();
+        assert!(output.backward().deriv(input).is_nan());
+    }
+
+    #[test]
+    fn powf_preserves_mixed_derivative_at_zero_exponent() {
+        let tape = Tape::new();
+        let base = tape.var(Dual::constant(2.0_f64));
+        let exponent = tape.var(Dual::variable(0.0_f64));
+        let base_derivative = base.powf(exponent).backward().deriv(base);
+        assert_eq!(base_derivative.value, 0.0);
+        assert_eq!(base_derivative.deriv, 0.5);
+
+        let tape = Tape::new();
+        let zero = tape.var(0.0_f64);
+        assert_eq!(zero.powf(TapeVar::ZERO).backward().deriv(zero), 0.0);
+    }
+
+    #[test]
+    fn multiple_outputs_and_seeded_vjp_match_jacobian() {
+        let function = scalar_fn_vec!(|point: &[f64; 4]| [
+            point[0] * point[1] + point[2].sin() * point[3],
+            point[0].exp() - point[1] * point[2] + point[3] * point[3]
+        ]);
+        let point = [0.5_f64, -1.2, 0.8, 2.0];
+
+        let expected_jac = Jacobian::new().evaluate(&function, &point).unwrap();
+
+        let tape = Tape::new();
+        let vars = tape.vars_array(&point);
+        let outputs = function.eval(&vars);
+        for row in 0..2 {
+            let row_grad = outputs[row].backward().gradient_array(&vars);
+            for col in 0..4 {
+                assert!((row_grad[col] - expected_jac[(row, col)]).abs() < TOL);
+            }
+        }
+
+        // Seeded backward scales every partial by the seed.
+        let seed = -3.5_f64;
+        let scaled = outputs[0].backward_with_seed(seed).gradient_array(&vars);
+        for col in 0..4 {
+            assert!((scaled[col] - seed * expected_jac[(0, col)]).abs() < TOL);
+        }
+        assert_eq!(
+            outputs[0].backward_with_seed(0.0).gradient_array(&vars),
+            [0.0; 4]
+        );
+    }
+
+    #[test]
+    fn cross_tape_mismatch_returns_nan_without_panicking() {
+        let tape_a = Tape::new();
+        let tape_b = Tape::new();
+        let var_a = tape_a.var(2.0_f64);
+        let var_b = tape_b.var(3.0_f64);
+
+        let sum = var_a + var_b;
+        assert!(sum.is_nan());
+        assert!(sum.backward().deriv(var_a).is_nan());
+        assert!(sum.backward().deriv(var_b).is_nan());
+        assert!((var_a * var_b).is_nan());
+        assert!(var_a.atan2(var_b).is_nan());
+        assert!(var_a.powf(var_b).is_nan());
+
+        let adjoints_a = (var_a * var_a).backward();
+        assert_eq!(adjoints_a.deriv(var_b), 0.0);
+
+        // Gradient-only slice API must surface NaN rather than all-zero when a foreign variable
+        // is combined with local inputs or returned directly.
+        let mut local_tape = Tape::new();
+        let foreign_tape = Tape::new();
+        let captured = foreign_tape.var(5.0_f64);
+
+        let grad_rhs = local_tape.gradient_slice(&[1.0_f64, 2.0], |vars| vars[0] + captured);
+        assert!(grad_rhs.iter().all(|entry| entry.is_nan()));
+
+        let grad_lhs = local_tape.gradient_slice(&[1.0_f64, 2.0], |vars| captured + vars[0]);
+        assert!(grad_lhs.iter().all(|entry| entry.is_nan()));
+
+        let grad_direct = local_tape.gradient_slice(&[1.0_f64, 2.0], |_vars| captured);
+        assert!(grad_direct.iter().all(|entry| entry.is_nan()));
+
+        let grad_masked =
+            local_tape.gradient_slice(&[1.0_f64, 2.0], |vars| (vars[0] + captured) * TapeVar::ZERO);
+        assert!(grad_masked.iter().all(|entry| entry.is_nan()));
+
+        let grad_max =
+            local_tape.gradient_slice(&[1.0_f64, 2.0], |vars| (vars[0] + captured).max(vars[0]));
+        assert!(grad_max.iter().all(|entry| entry.is_nan()));
+
+        let grad_floor =
+            local_tape.gradient_slice(&[1.0_f64, 2.0], |vars| (vars[0] + captured).floor());
+        assert!(grad_floor.iter().all(|entry| entry.is_nan()));
+
+        // Direct cross-tape mixing of two unpoisoned variables through selecting / early-return
+        // binary ops (`max`, `min`, `copysign`, zero-length `hypot`, and zero-divisor `safe_div`).
+        let foreign_one = foreign_tape.var(1.0_f64);
+        let foreign_zero = foreign_tape.var(0.0_f64);
+        let foreign_neg = foreign_tape.var(-1.0_f64);
+
+        let grad_direct_max =
+            local_tape.gradient_slice(&[2.0_f64], |vars| vars[0].max(foreign_one));
+        assert!(grad_direct_max[0].is_nan());
+
+        let grad_direct_min =
+            local_tape.gradient_slice(&[0.5_f64], |vars| vars[0].min(foreign_one));
+        assert!(grad_direct_min[0].is_nan());
+
+        let grad_direct_copysign =
+            local_tape.gradient_slice(&[2.0_f64], |vars| vars[0].copysign(foreign_neg));
+        assert!(grad_direct_copysign[0].is_nan());
+
+        let grad_zero_hypot =
+            local_tape.gradient_slice(&[0.0_f64], |vars| vars[0].hypot(foreign_zero));
+        assert!(grad_zero_hypot[0].is_nan());
+
+        let grad_zero_safe_div =
+            local_tape.gradient_slice(&[2.0_f64], |vars| vars[0].safe_div(foreign_zero));
+        assert!(grad_zero_safe_div[0].is_nan());
+    }
+
+    #[test]
+    fn powf_zero_base_positive_exponent_does_not_poison_gradient() {
+        // f(p) = 0^p + p^2 at p = 2: 0^p is identically 0 in a neighborhood of p = 2,
+        // so f(2) = 4 and f'(2) = 4.
+        let mut tape = Tape::new();
+        let (value, grad) = tape.value_and_gradient_slice(&[2.0_f64], |vars| {
+            let exponent = vars[0];
+            TapeVar::ZERO.powf(exponent) + exponent * exponent
+        });
+        assert!((value - 4.0).abs() < TOL);
+        assert!((grad[0] - 4.0).abs() < TOL);
+
+        // Fitting an exponent p on data that includes zero-valued inputs:
+        // loss(p) = sum_i (x_i^p - y_i)^2 with x = [0, 1, 2, 3], y = x^2.5, evaluated at p = 2.0.
+        let samples = [0.0_f64, 1.0, 2.0, 3.0];
+        let targets: [f64; 4] = samples.map(|sample| sample.powf(2.5));
+        let eval_loss = |exponent: f64| -> f64 {
+            samples
+                .iter()
+                .zip(targets.iter())
+                .map(|(&sample, &target)| {
+                    let residual = sample.powf(exponent) - target;
+                    residual * residual
+                })
+                .sum()
+        };
+        let (loss_val, loss_grad) = tape.value_and_gradient_slice(&[2.0_f64], |vars| {
+            let exponent = vars[0];
+            let mut total = TapeVar::ZERO;
+            for (&sample, &target) in samples.iter().zip(targets.iter()) {
+                let residual = TapeVar::constant(sample).powf(exponent) - TapeVar::constant(target);
+                total += residual * residual;
+            }
+            total
+        });
+        let step = 1e-6_f64;
+        let expected_fd = (eval_loss(2.0 + step) - eval_loss(2.0 - step)) / (2.0 * step);
+        assert!((loss_val - eval_loss(2.0)).abs() < TOL);
+        assert!(loss_grad[0].is_finite());
+        assert!((loss_grad[0] - expected_fd).abs() < 1e-5);
+
+        // Tracked zero base with tracked positive exponent: both partials are 0 for p = 2.
+        let active_tape = Tape::new();
+        let base = active_tape.var(0.0_f64);
+        let exponent = active_tape.var(2.0_f64);
+        let out = base.powf(exponent) + exponent * exponent;
+        let adjoints = out.backward();
+        assert!((adjoints.deriv(base)).abs() < TOL);
+        assert!((adjoints.deriv(exponent) - 4.0).abs() < TOL);
+    }
+
+    #[test]
+    fn tanh_f32_derivative_stays_accurate_when_primal_saturates() {
+        // At x = 10.0_f32, tanh(x) rounds to 1.0_f32, yet sech^2(10) ≈ 8.2446e-9 is representable
+        // in f32. A scaled objective 1e8 * tanh(x) must preserve its ~0.824 gradient.
+        let input = 10.0_f32;
+        assert_eq!(Numeric::tanh(input), 1.0_f32);
+
+        let tape = Tape::<f32>::new();
+        let var = tape.var(input);
+        let scaled = TapeVar::constant(1e8_f32) * var.tanh();
+        let deriv = scaled.backward().deriv(var);
+
+        // Mathematical identity: d/dx tanh(x) = 1 / cosh^2(x).
+        let cosh_val = Numeric::cosh(input);
+        let expected_scaled = 1e8_f32 / (cosh_val * cosh_val);
+        assert!(deriv > 0.0_f32);
+        assert!((deriv - expected_scaled).abs() / expected_scaled < 1e-5_f32);
+
+        // Even symmetry: d/dx tanh(-x) == d/dx tanh(x).
+        let neg_var = tape.var(-input);
+        let neg_deriv = (TapeVar::constant(1e8_f32) * neg_var.tanh())
+            .backward()
+            .deriv(neg_var);
+        assert!((neg_deriv - deriv).abs() <= f32::EPSILON * deriv * 4.0_f32);
+
+        // Extreme magnitude still stays finite and underflows cleanly to 0 without cosh overflow.
+        let huge = tape.var(100.0_f32);
+        let huge_deriv = huge.tanh().backward().deriv(huge);
+        assert!(huge_deriv.is_finite());
+        assert_eq!(huge_deriv, 0.0_f32);
+    }
+
+    #[test]
+    fn f32_identities_primal_and_debug() {
+        // f32 checked via mathematical identities rather than golden values.
+        let tape = Tape::<f32>::new();
+        let x = tape.var(0.7_f32);
+        let y = tape.var(1.3_f32);
+
+        // d/dx (sin^2 x + cos^2 x) = 0
+        let pythagorean = x.sin() * x.sin() + x.cos() * x.cos();
+        assert!(pythagorean.backward().deriv(x).abs() < 1e-5);
+
+        // d/dx exp(ln(x)) = 1
+        let roundtrip = x.log().exp();
+        assert!((roundtrip.backward().deriv(x) - 1.0_f32).abs() < 1e-5);
+
+        // grad(x * y) = [y, x]
+        let prod = x * y;
+        let adjoints = prod.backward();
+        assert!((adjoints.deriv(x) - y.value()).abs() < 1e-6);
+        assert!((adjoints.deriv(y) - x.value()).abs() < 1e-6);
+
+        // Primal projection and predicates
+        assert_eq!(x.to_f32(), 0.7_f32);
+        assert!((x.to_f64() - 0.7_f32 as f64).abs() < 1e-12);
+        assert!(x.is_finite());
+        assert!(!x.is_nan());
+        assert!(!x.is_infinite());
+        assert!(TapeVar::constant(f32::INFINITY).is_infinite());
+        assert!(TapeVar::constant(f32::NAN).is_nan());
+
+        // Debug formatting stays concise and never panics
+        let _ = format!("{tape:?} {x:?} {adjoints:?}");
+    }
+
+    #[test]
+    fn dual_tape_preserves_nonzero_tangent_on_zero_primal_adjoint() {
+        // Forward-over-reverse: f(x) = (x + 1)^2 at x = -1 has f'(-1) = 0, f''(-1) = 2.
+        // The intermediate node u = x + 1 receives adjoint Dual(0, 2), which compares equal
+        // to Dual::ZERO by primal value alone and must not be dropped during backprop.
+        let tape = Tape::<Dual<f64>>::new();
+        let x = tape.var(Dual::variable(-1.0_f64));
+        let z = tape.var(Dual::constant(0.0_f64));
+        let _dead = z.sqrt();
+        let shifted = x + TapeVar::constant(Dual::ONE);
+        let out = shifted * shifted;
+        let grad = out.backward().deriv(x);
+        assert!(grad.value.abs() < TOL);
+        assert!((grad.deriv - 2.0_f64).abs() < TOL);
+        assert_eq!(out.backward().deriv(z).value, 0.0_f64);
+        assert_eq!(out.backward().deriv(z).deriv, 0.0_f64);
+
+        // A zero-primal, nonzero-tangent seed must also propagate.
+        let scaled = x * TapeVar::constant(Dual::from_f64(3.0_f64));
+        let seeded = scaled
+            .backward_with_seed(Dual::new(0.0_f64, 1.0_f64))
+            .deriv(x);
+        assert!(seeded.value.abs() < TOL);
+        assert!((seeded.deriv - 3.0_f64).abs() < TOL);
+    }
+
+    struct SmoothFiveVar {
+        weights: [f64; 5],
+    }
+
+    impl ScalarFnN<5> for SmoothFiveVar {
+        fn eval<S: Numeric>(&self, point: &[S; 5]) -> S {
+            let mut acc = S::ZERO;
+            for (&weight, &coord) in self.weights.iter().zip(point.iter()) {
+                acc += S::from_f64(weight) * coord * coord;
+            }
+            acc + (point[0] * point[1]).sin()
+                + (point[2] - point[3]).cos() * point[4]
+                + (point[0] + point[4] * point[4]).ln_1p()
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(256))]
+
+        #[test]
+        fn proptest_reverse_matches_forward_and_fd(
+            weight_0 in -3.0f64..3.0,
+            weight_1 in -3.0f64..3.0,
+            weight_2 in -3.0f64..3.0,
+            weight_3 in -3.0f64..3.0,
+            weight_4 in -3.0f64..3.0,
+            coord_0 in 0.2f64..2.0,
+            coord_1 in -2.0f64..2.0,
+            coord_2 in -2.0f64..2.0,
+            coord_3 in -2.0f64..2.0,
+            coord_4 in -2.0f64..2.0,
+        ) {
+            let function = SmoothFiveVar {
+                weights: [weight_0, weight_1, weight_2, weight_3, weight_4],
+            };
+            let point = [coord_0, coord_1, coord_2, coord_3, coord_4];
+            let (value, reverse_grad) = value_and_gradient(&function, &point);
+            prop_assert!((value - function.eval(&point)).abs() < 1e-11);
+
+            let forward = AutoDiffMulti::default();
+            let finite_diff = FiniteDifferenceMulti::default();
+            for (index, &rev_deriv) in reverse_grad.iter().enumerate() {
+                let fwd = forward.first_partial_derivative(&function, index, &point).unwrap();
+                let central = finite_diff.first_partial_derivative(&function, index, &point).unwrap();
+                let fwd_tol = 1e-10 * (1.0 + fwd.abs());
+                let fd_tol = 1e-4 * (1.0 + fwd.abs());
+                prop_assert!(
+                    (rev_deriv - fwd).abs() < fwd_tol,
+                    "idx={index} rev={rev_deriv} fwd={fwd}"
+                );
+                prop_assert!(
+                    (rev_deriv - central).abs() < fd_tol,
+                    "idx={index} rev={rev_deriv} fd={central}"
+                );
+            }
+        }
+    }
+}
