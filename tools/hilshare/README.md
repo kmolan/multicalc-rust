@@ -3,7 +3,7 @@
 `multicalc` as three [Tock](https://tockos.org) apps on the five [HILShare](https://github.com/hilshare/action)
 boards: the Nucleo-F411RE (Cortex-M4F at 100 MHz), the Raspberry Pi Pico 2 (Cortex-M33 at
 150 MHz), the XIAO ESP32-C3 (RV32IMC at 160 MHz), the nRF52840-DK (Cortex-M4F at 64 MHz) and the
-Nucleo-H753ZI (Cortex-M7 at 400 MHz). Each board runs HILShare kernel `0.4.1`. The kernels of the
+Nucleo-H753ZI (Cortex-M7 at 400 MHz). Each board runs HILShare kernel `0.5.0`. The kernels of the
 four Arm boards give the FPU to the process.
 `embedded-smoke` runs the same math under QEMU; these apps run it on silicon and time it.
 
@@ -30,7 +30,7 @@ HILSHARE_RESULT=PASS
 |---|---|
 | `us` | The warm figure in microseconds, less `overhead_us`. The budget judges this figure |
 | `worst_us` | The worst of the seven warm figures in microseconds, less `overhead_us` |
-| `budget_us` | The budget of the check on this board, from `CHECKS` in `src/checks/mod.rs` |
+| `budget_us` | The budget of the check on this board, from `CHECKS` in `src/checks.rs` |
 | `overhead_us` | The round trip of the system call that the app subtracted: the warm figure of `cycle_counter_overhead` in this run. `0` on the two counter checks |
 | `cycles` | The warm figure in cycles, less the round trip |
 | `worst_cycles` | The worst warm figure in cycles, less the round trip |
@@ -83,7 +83,7 @@ CI does not run the app on a board. A maintainer starts the `Board` workflow by 
 ## Budgets
 
 A budget is `ceil(1.1 × us)` of the figure measured on its board, in `CHECKS` in
-`src/checks/mod.rs`. On the Nucleo-F411RE and the XIAO ESP32-C3, the figures repeat from run to run
+`src/checks.rs`. On the Nucleo-F411RE and the XIAO ESP32-C3, the figures repeat from run to run
 of one build, so the 10% is margin for the code layout, not for noise.
 
 On the Raspberry Pi Pico 2, a budget is `ceil(1.5 × us)` of the highest figure of the runs. The
