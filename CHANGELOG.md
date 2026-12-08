@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Cholesky::log_determinant`, the sum of `2·ln L[i][i]`, which stays finite where `determinant` overflows, plus `Cholesky::rank_one_update` and `Cholesky::try_rank_one_downdate` for O(N²) updates of a factor (#210).
 - Tape-based reverse-mode automatic differentiation behind the `alloc` feature: `Tape`, `TapeVar`,
   and `Adjoints` (implementing `Numeric` and `Primal`), plus one-call `gradient` and
   `value_and_gradient` helpers for O(1)-pass gradients of many-input functions (#47).
