@@ -240,9 +240,15 @@ impl<const N: usize, T: Numeric> Cholesky<N, T> {
     /// // Downdating by the same vector recovers the factor of A.
     /// cholesky.try_rank_one_downdate(Vector::new([1.0, 1.0])).unwrap();
     /// let original = a.cholesky().unwrap();
-    /// assert!((cholesky.lower()[(1, 0)] - original.lower()[(1, 0)]).abs() < 1e-12);
+    /// for row in 0..2 {
+    ///     for column in 0..2 {
+    ///         assert!((cholesky.lower()[(row, column)] - original.lower()[(row, column)]).abs() < 1e-12);
+    ///     }
+    /// }
     /// // Removing v = [3, 0] would leave a matrix with a negative diagonal: rejected.
     /// assert!(cholesky.try_rank_one_downdate(Vector::new([3.0, 0.0])).is_err());
+    /// // A NaN term is rejected as well.
+    /// assert!(cholesky.try_rank_one_downdate(Vector::new([f64::NAN, 0.0])).is_err());
     /// ```
     pub fn try_rank_one_downdate(&mut self, vector: Vector<N, T>) -> Result<(), LinalgError> {
         let mut lower = self.lower;
@@ -251,7 +257,8 @@ impl<const N: usize, T: Numeric> Cholesky<N, T> {
         for k in 0..N {
             let lower_kk = lower[(k, k)];
             let radicand = lower_kk * lower_kk - work[k] * work[k];
-            if radicand <= T::ZERO {
+            // Written as a negated comparison so that NaN is rejected too.
+            if !(radicand > T::ZERO) {
                 return Err(LinalgError::NotPositiveDefinite);
             }
             let root = radicand.sqrt();
