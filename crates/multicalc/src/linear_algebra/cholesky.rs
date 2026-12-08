@@ -257,8 +257,8 @@ impl<const N: usize, T: Numeric> Cholesky<N, T> {
         for k in 0..N {
             let lower_kk = lower[(k, k)];
             let radicand = lower_kk * lower_kk - work[k] * work[k];
-            // Written as a negated comparison so that NaN is rejected too.
-            if !(radicand > T::ZERO) {
+            // NaN compares false with everything, so it needs its own check.
+            if radicand.is_nan() || radicand <= T::ZERO {
                 return Err(LinalgError::NotPositiveDefinite);
             }
             let root = radicand.sqrt();
