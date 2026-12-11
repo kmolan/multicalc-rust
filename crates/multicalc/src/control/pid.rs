@@ -42,6 +42,10 @@ pub struct Pid<T: Numeric = f64> {
     integral_gain: T,
     derivative_gain: T,
     timestep: T,
+    /// `1/timestep`.
+    timestep_reciprocal: T,
+    /// `integral_gain · timestep`.
+    integral_gain_timestep: T,
     output_minimum: T,
     output_maximum: T,
     integral: T,
@@ -78,6 +82,8 @@ impl<T: Numeric> Pid<T> {
             integral_gain,
             derivative_gain,
             timestep,
+            timestep_reciprocal: T::ONE / timestep,
+            integral_gain_timestep: integral_gain * timestep,
             output_minimum: T::NEG_INFINITY,
             output_maximum: T::INFINITY,
             integral: T::ZERO,
@@ -145,6 +151,7 @@ impl<T: Numeric> Pid<T> {
         }
         self.proportional_gain = proportional_gain;
         self.integral_gain = integral_gain;
+        self.integral_gain_timestep = integral_gain * self.timestep;
         self.derivative_gain = derivative_gain;
         Ok(())
     }
@@ -173,7 +180,7 @@ impl<T: Numeric> Pid<T> {
         // measurement, so the integral is seeded short by that one step and the derivative
         // contributes nothing.
         self.integral =
-            output - self.proportional_gain * error - self.integral_gain * error * self.timestep;
+            output - self.proportional_gain * error - self.integral_gain_timestep * error;
         self.derivative_filter.reset();
         self.previous_measurement = measurement;
         self.previous_error = error;
@@ -190,7 +197,7 @@ impl<T: Numeric> Pid<T> {
         // The measurement falling is the same as the error rising, so the difference is taken the
         // other way round and the term keeps the sign a textbook PID gives it.
         let raw_derivative = if self.has_previous_measurement {
-            (self.previous_measurement - measurement) / self.timestep
+            (self.previous_measurement - measurement) * self.timestep_reciprocal
         } else {
             T::ZERO
         };
@@ -199,7 +206,7 @@ impl<T: Numeric> Pid<T> {
         self.previous_error = error;
         self.has_previous_measurement = true;
 
-        let candidate_integral = self.integral + self.integral_gain * error * self.timestep;
+        let candidate_integral = self.integral + self.integral_gain_timestep * error;
         let unsaturated = proportional_term + candidate_integral + derivative_term;
         let output = unsaturated
             .max(self.output_minimum)
