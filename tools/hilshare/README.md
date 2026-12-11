@@ -106,7 +106,7 @@ Measure each budget again when one of these changes:
 - the release profile in `Cargo.toml`, `tools/hilshare/.cargo/config.toml`, or the addresses in
   `build-tab.sh`
 - the checks of an app, which move the code layout of that app
-- the `RUSTFLAGS` or the opt-level of a board in `build-tab.sh`
+- the `RUSTFLAGS` of a board in `build-tab.sh`
 
 Measure the budget of one check again when a change to multicalc moves the figure of that check
 above its budget. The `Board` run is then red. Make the regression smaller, or raise that one

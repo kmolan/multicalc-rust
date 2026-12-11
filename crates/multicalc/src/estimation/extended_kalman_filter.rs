@@ -50,7 +50,8 @@ use crate::scalar::{Numeric, VectorFn};
 /// pass per Jacobian column, each reading every output) plus two `STATE_DIMENSION`-cubed matrix
 /// products. `update` adds one more model evaluation for the prediction, `STATE_DIMENSION` for its
 /// Jacobian, one `MEASUREMENT_DIMENSION`-square Cholesky factorization, and
-/// O(`STATE_DIMENSION`²·`MEASUREMENT_DIMENSION`), Joseph included. The Jacobian passes run at `Dual<T>`, so they cost twice the scalar width.
+/// O(`STATE_DIMENSION`²·`MEASUREMENT_DIMENSION`), Joseph included. The Jacobian passes run at
+/// `Dual<T>`, so they cost twice the scalar width.
 ///
 /// # Examples
 /// ```

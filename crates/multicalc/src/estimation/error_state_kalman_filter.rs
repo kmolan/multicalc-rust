@@ -400,11 +400,11 @@ pub struct ImuNoise<T = f64> {
 /// always taken exactly, with [`Dual`].
 ///
 /// Cost: `predict` forms `F·P·Fᵀ` from the 3×3 blocks of the transition, so only rows and columns
-/// 0–8 of `P` change, with the transition written in closed form rather than differentiated. `update` adds fifteen model
-/// evaluations at twice the scalar width, one `MEASUREMENT_DIMENSION`-square Cholesky
-/// factorization, and the reset on rows and columns 6–8. Corrections
-/// are expected at a few hertz against predictions at a kilohertz, which is what makes that
-/// asymmetry the right trade.
+/// 0–8 of `P` change, with the transition written in closed form rather than differentiated.
+/// `update` adds fifteen model evaluations at twice the scalar width, one
+/// `MEASUREMENT_DIMENSION`-square Cholesky factorization, and the reset on rows and columns 6–8.
+/// Corrections are expected at a few hertz against predictions at a kilohertz, which is what makes
+/// that asymmetry the right trade.
 ///
 /// # Examples
 /// ```

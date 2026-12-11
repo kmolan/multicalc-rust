@@ -101,7 +101,7 @@ pub trait Numeric:
     fn sin(self) -> Self;
     /// Cosine, with `self` in radians.
     fn cos(self) -> Self;
-    /// `(sin, cos)` from one call. `f32` and `Dual` share one range reduction between the two.
+    /// `(sin, cos)` from one call. `f32` and `Dual<f32>` share one range reduction between the two.
     #[inline]
     fn sin_cos(self) -> (Self, Self) {
         (self.sin(), self.cos())

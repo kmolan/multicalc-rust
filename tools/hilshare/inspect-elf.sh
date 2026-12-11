@@ -1,8 +1,8 @@
 #!/bin/sh
-# Prints what the optimization work reads from one Arm ELF of target/tab: the 30 largest symbols,
-# the calls to soft-f64 routines, to libm and to the memory routines, and the count of `.f64` and
-# `vsqrt` instructions. With a second argument, prints the size of each function whose demangled
-# name contains it, and the call targets in those functions with a count for each.
+# Prints, for one Arm ELF of target/tab: the 30 largest symbols, the calls to soft-f64 routines,
+# to libm and to the memory routines, and the count of `.f64` and `vsqrt` instructions. With a
+# second argument, prints the size of each function whose demangled name contains it, and the
+# call targets in those functions with a count for each.
 # Usage: inspect-elf.sh <elf> [name part]
 set -eu
 elf=$1

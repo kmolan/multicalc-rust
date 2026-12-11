@@ -22,8 +22,9 @@ on the FPU:
 On all five boards, RNEA, CRBA and ABA of the Franka agree with Pinocchio to `1e-10` in `f64`.
 Only the H753's Cortex-M7 has a double-precision FPU, so on the other boards the `f64` rows show
 accuracy, not speed. One `Dual` RNEA pass gives the exact column `∂τ/∂q̈` on each board. On the
-Nucleo, the worst of seven runs of the arm tick is within 0.2% of the best. [`silicon.md`](silicon.md) has each check on the Nucleo, a
-Cortex-M33, an RV32IMC, a second Cortex-M4F and a Cortex-M7.
+Nucleo, the worst of seven runs of the arm tick is within 0.2% of the best.
+[`silicon.md`](silicon.md) has each check on the Nucleo, a Cortex-M33, an RV32IMC, a second
+Cortex-M4F and a Cortex-M7.
 
 ## Accuracy
 

@@ -48,8 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   0.42 ms; 101 PID updates 3.03 ms → 2.67 ms; CRBA 11.49 ms → 10.12 ms; the `Dual` RNEA column
   30.79 ms → 27.60 ms. The Nucleo-H753ZI apps now build for the Cortex-M7, so `f64` runs on its
   double-precision FPU there (RNEA 2.07 ms → 0.11 ms).
-- A few results can move in the last bit or two: `Pid`, the ESKF and EKF covariance updates and IK
-  now use cheaper forms that are equal in exact arithmetic.
+- A few results can move in the last bit or two: `Pid`, RNEA, CRBA, ABA, the ESKF and EKF
+  covariance updates and IK now use cheaper forms that are equal in exact arithmetic.
 
 ### Fixed
 
