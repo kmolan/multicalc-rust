@@ -70,6 +70,15 @@ impl<'data, const N: usize, T> VectorView<'data, N, T> {
         })
     }
 
+    /// The `N` components as one slice, `None` unless `stride == 1`.
+    #[inline]
+    pub(crate) fn as_contiguous_slice(self) -> Option<&'data [T]> {
+        if self.stride != 1 {
+            return None;
+        }
+        self.data.get(self.offset..self.offset.checked_add(N)?)
+    }
+
     /// Views the first `N` elements of a slice, or `OutOfBounds` if it is shorter.
     ///
     /// ```
@@ -202,6 +211,12 @@ impl<'data, const N: usize, T: Numeric> VectorView<'data, N, T> {
     #[must_use]
     pub fn dot(self, rhs: VectorView<'_, N, T>) -> T {
         let mut sum = T::ZERO;
+        if let (Some(left), Some(right)) = (self.as_contiguous_slice(), rhs.as_contiguous_slice()) {
+            for (left_value, right_value) in left.iter().zip(right) {
+                sum += *left_value * *right_value;
+            }
+            return sum;
+        }
         for index in 0..N {
             if let (Ok(left), Ok(right)) = (self.try_get(index), rhs.try_get(index)) {
                 sum += *left * *right;

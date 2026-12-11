@@ -982,3 +982,17 @@ proptest! {
         check_view_product_matches_owned(matrix, input, transposed_input)?;
     }
 }
+
+#[test]
+fn dot_of_contiguous_views_matches_strided_views() {
+    let matrix = Matrix::new([[0.1, -2.3, 4.5], [6.7, 8.9, -1.2], [3.4, 5.6, 7.8]]);
+    let transpose = matrix.transpose();
+    let vector = Vector::new([1.5, -0.25, 3.0]);
+    for row in 0..3 {
+        let contiguous = matrix.view().try_row(row).unwrap();
+        let strided = transpose.view().try_column(row).unwrap();
+        assert_eq!(contiguous.stride(), 1);
+        assert_eq!(strided.stride(), 3);
+        assert_eq!(contiguous.dot(vector.view()), strided.dot(vector.view()));
+    }
+}
