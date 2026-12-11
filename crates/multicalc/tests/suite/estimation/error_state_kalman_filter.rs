@@ -1234,3 +1234,56 @@ fn reset_matches_dense_product() {
         }
     }
 }
+
+#[test]
+fn joseph_update_matches_dense_form() {
+    use multicalc_testkit::tol::{Tol, assert_scalar_close};
+    let measurement_spread = 0.25;
+    let measurement_noise = Matrix::<3, 3, f64>::from_diagonal([measurement_spread; 3]);
+    let mut filter = ErrorStateKalmanFilter::<3, f64>::new(
+        tilted_state(),
+        banded_covariance(),
+        realistic_imu_noise(),
+        measurement_noise,
+    );
+    let measurement = Vector::new([0.1, -0.2, 0.05]);
+
+    // H = [I₃ 0 …]: the tracker reads the position.
+    let covariance = banded_covariance();
+    let jacobian =
+        Matrix::<3, 15, f64>::from_fn(|row, column| if row == column { 1.0 } else { 0.0 });
+    let innovation = jacobian * covariance * jacobian.transpose() + measurement_noise;
+    let gain = innovation
+        .cholesky()
+        .unwrap()
+        .solve_matrix::<15>(jacobian * covariance)
+        .transpose();
+    let transfer = Matrix::<15, 15, f64>::identity() - gain * jacobian;
+    let joseph =
+        transfer * covariance * transfer.transpose() + gain * measurement_noise * gain.transpose();
+    let error = gain * (measurement - tilted_state().position());
+    let rotation_error = Vector::new([error[6], error[7], error[8]]);
+    let rotation_block = Matrix3D::identity() - SO3::hat(rotation_error).scale(0.5);
+    let mut reset = Matrix::<15, 15, f64>::identity();
+    for row in 0..3 {
+        for column in 0..3 {
+            reset[(6 + row, 6 + column)] = rotation_block[(row, column)];
+        }
+    }
+    let expected = (reset * joseph * reset.transpose()).symmetrized();
+
+    filter.update(&RoomTracker, measurement).unwrap();
+    let got = filter.covariance();
+    for row in 0..15 {
+        for column in 0..15 {
+            assert_scalar_close(
+                got[(row, column)],
+                expected[(row, column)],
+                Tol {
+                    abs: 1e-14,
+                    rel: 1e-11,
+                },
+            );
+        }
+    }
+}

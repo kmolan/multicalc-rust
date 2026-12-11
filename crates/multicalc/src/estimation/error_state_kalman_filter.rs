@@ -887,9 +887,9 @@ impl<const MEASUREMENT_DIMENSION: usize, T: Numeric>
             return Err(EstimationError::NonFinite);
         }
 
+        let jacobian_covariance = measurement_jacobian * self.covariance;
         let innovation_covariance =
-            measurement_jacobian * self.covariance * measurement_jacobian.transpose()
-                + measurement_noise;
+            jacobian_covariance * measurement_jacobian.transpose() + measurement_noise;
         if !innovation_covariance.is_finite() {
             return Err(EstimationError::NonFinite);
         }
@@ -911,14 +911,17 @@ impl<const MEASUREMENT_DIMENSION: usize, T: Numeric>
 
         let error = kalman_gain * residual;
 
-        let residual_transfer = Matrix::<ERROR_DIMENSION, ERROR_DIMENSION, T>::identity()
-            - kalman_gain * measurement_jacobian;
+        // A = P − K·(H·P) = (I − K·H)·P.
+        let reduced_covariance = self.covariance - kalman_gain * jacobian_covariance;
         self.covariance = match self.covariance_update {
+            // (I − K·H)·P·(I − K·H)ᵀ + K·R·Kᵀ = A − (A·Hᵀ)·Kᵀ + K·R·Kᵀ.
             CovarianceUpdate::Joseph => {
-                residual_transfer * self.covariance * residual_transfer.transpose()
+                reduced_covariance
+                    - (reduced_covariance * measurement_jacobian.transpose())
+                        * kalman_gain.transpose()
                     + kalman_gain * measurement_noise * kalman_gain.transpose()
             }
-            CovarianceUpdate::Naive => residual_transfer * self.covariance,
+            CovarianceUpdate::Naive => reduced_covariance,
         };
 
         self.inject_error_and_reset(error);
