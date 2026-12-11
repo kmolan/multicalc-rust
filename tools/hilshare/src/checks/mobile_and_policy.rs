@@ -20,12 +20,12 @@ const LOOKAHEAD_DISTANCE: f32 = 2.0;
 const IDENTITY_F32: f64 = 128.0 * f32::EPSILON as f64;
 
 /// The policy layers: 22 observations, two hidden layers of 64, 4 actions.
-pub(super) const OBSERVATION: usize = 22;
-pub(super) const HIDDEN: usize = 64;
+const OBSERVATION: usize = 22;
+const HIDDEN: usize = 64;
 const ACTION: usize = 4;
 
 /// The policy parameters in `f32`, each narrowed with `as f32` at compile time.
-pub(super) static POLICY_PARAMETERS_F32: [f32; robotics_fixtures::MLP_POLICY_PARAMETERS.len()] =
+static POLICY_PARAMETERS_F32: [f32; robotics_fixtures::MLP_POLICY_PARAMETERS.len()] =
     narrow(robotics_fixtures::MLP_POLICY_PARAMETERS);
 
 /// `values` with each element cast with `as f32`.
@@ -40,7 +40,7 @@ const fn narrow<const N: usize>(values: [f64; N]) -> [f32; N] {
 }
 
 /// A position fix: the sensor reads the first two state components.
-pub(super) struct GlobalPosition;
+struct GlobalPosition;
 
 impl VectorFn<5, 2> for GlobalPosition {
     fn eval<S: Numeric>(&self, state: &[S; 5]) -> [S; 2] {

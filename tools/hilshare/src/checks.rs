@@ -30,17 +30,12 @@ use crate::cycles;
 #[cfg(feature = "arm")]
 use crate::fixtures;
 
-#[cfg(any(feature = "arm", feature = "profile"))]
-#[cfg_attr(feature = "profile", allow(dead_code))]
+#[cfg(feature = "arm")]
 mod arm;
-#[cfg(any(feature = "drone", feature = "profile"))]
-#[cfg_attr(feature = "profile", allow(dead_code))]
+#[cfg(feature = "drone")]
 mod drone;
-#[cfg(any(feature = "mobile_and_policy", feature = "profile"))]
-#[cfg_attr(feature = "profile", allow(dead_code))]
+#[cfg(feature = "mobile_and_policy")]
 mod mobile_and_policy;
-#[cfg(feature = "profile")]
-mod profile;
 
 /// Whether the answer agreed, the cycles it took, and the headline scalar.
 pub struct CheckOutcome {
@@ -296,45 +291,6 @@ pub const CHECKS: &[Check] = &[
             nucleo_h753zi: 81,
         },
     ),
-];
-
-/// No limit: the profile app reports figures and judges answers only.
-#[cfg(feature = "profile")]
-const UNBUDGETED: Budget = Budget {
-    nucleo_f411re: u32::MAX,
-    raspberry_pi_pico_2: u32::MAX,
-    xiao_esp32c3: u32::MAX,
-    nrf52840_dk: u32::MAX,
-    nucleo_h753zi: u32::MAX,
-};
-
-/// The checks of the profile app: split and difference checks of the budgeted checks. Each
-/// figure feeds a choice of optimization, not a budget.
-#[cfg(feature = "profile")]
-pub const CHECKS: &[Check] = &[
-    (cycle_counter_sanity, UNBUDGETED),
-    (cycle_counter_overhead, UNBUDGETED),
-    (profile::sin_f32, UNBUDGETED),
-    (profile::cos_f32, UNBUDGETED),
-    (profile::sqrt_f32, UNBUDGETED),
-    (profile::tanh_f32, UNBUDGETED),
-    (profile::franka_forward_kinematics_f32, UNBUDGETED),
-    (profile::franka_forward_kinematics_f64, UNBUDGETED),
-    (profile::franka_inverse_dynamics_solved_f32, UNBUDGETED),
-    (profile::franka_inverse_dynamics_solved_f64, UNBUDGETED),
-    (profile::franka_mass_matrix_solved_f32, UNBUDGETED),
-    (profile::franka_mass_matrix_solved_f64, UNBUDGETED),
-    (profile::franka_forward_dynamics_solved_f32, UNBUDGETED),
-    (profile::franka_forward_dynamics_solved_f64, UNBUDGETED),
-    (profile::eskf_predict_f32, UNBUDGETED),
-    (profile::eskf_update_f32, UNBUDGETED),
-    (profile::ekf_predict_f32, UNBUDGETED),
-    (profile::ekf_update_f32, UNBUDGETED),
-    (profile::mlp_layer_64x64_f32, UNBUDGETED),
-    (profile::so3_exponential_dual_f32, UNBUDGETED),
-    (profile::ekf_tick_constant_turn_f32, UNBUDGETED),
-    (profile::ekf_tick_linear_f32, UNBUDGETED),
-    (profile::mlp_layer_64x64_f32_ram, UNBUDGETED),
 ];
 
 /// `cycle_counter_overhead`'s place in [`CHECKS`].

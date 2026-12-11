@@ -6,9 +6,8 @@
 # cortex-m4.0x10040080.0x20008000 for the Raspberry Pi Pico 2, rv32imc.0x42100080.0x3FCA0000
 # for the XIAO ESP32-C3, cortex-m4.0x00040080.0x20010000 for the nRF52840-DK and cortex-m7 for the
 # Nucleo-H753ZI. The ELF of each build is target/tab/multicalc-hilshare-<app>-<board>.elf,
-# and elf2tab writes its TBF beside it. The apps are the Cargo features arm, drone,
-# mobile_and_policy and profile. HILSHARE_APPS selects them, and the default is the first three.
-# elf2tab 0.13.0 is necessary.
+# and elf2tab writes its TBF beside it. The apps are the Cargo features arm, drone and
+# mobile_and_policy; HILSHARE_APPS selects a subset. elf2tab 0.13.0 is necessary.
 # `--kernel-minor 3`: the Tock release-2.3.0 kernel reports version 2.3, and its loader skips an
 # app that requires a later version.
 # The Arm builds are hard-float. rustc warns that the libtock-rs syscall `asm!` clobbers
@@ -19,7 +18,7 @@ cd "$(dirname "$0")"
 # flags of the repository root. libtock-rs apps are statically relocated.
 export RUSTFLAGS="-C relocation-model=static -C link-arg=-icf=all"
 mkdir -p target/tab
-# The apps of HILSHARE_APPS, separated by spaces. The default is the three budgeted apps.
+# The apps of HILSHARE_APPS, separated by spaces. The default is all three.
 # shellcheck disable=SC2086
 for app in ${HILSHARE_APPS:-arm drone mobile_and_policy}; do
     # The addresses of [env] in .cargo/config.toml.

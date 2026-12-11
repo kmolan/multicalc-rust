@@ -29,8 +29,6 @@ arm = []
 drone = []
 # The mobile-robot tick and the MLP policy.
 mobile_and_policy = []
-# The split and difference checks, with no budget. Dev only: never in an official Board run.
-profile = []
 
 # A cycle count of an unoptimized build tells nothing. libtock-rs has no unwinder.
 [profile.release]

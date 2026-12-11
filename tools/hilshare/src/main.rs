@@ -13,20 +13,12 @@
 #![no_main]
 #![no_std]
 
-#[cfg(not(any(
-    feature = "arm",
-    feature = "drone",
-    feature = "mobile_and_policy",
-    feature = "profile"
-)))]
-compile_error!("select one app: --features arm, drone, mobile_and_policy or profile");
+#[cfg(not(any(feature = "arm", feature = "drone", feature = "mobile_and_policy")))]
+compile_error!("select one app: --features arm, drone or mobile_and_policy");
 #[cfg(any(
     all(feature = "arm", feature = "drone"),
     all(feature = "arm", feature = "mobile_and_policy"),
     all(feature = "drone", feature = "mobile_and_policy"),
-    all(feature = "arm", feature = "profile"),
-    all(feature = "drone", feature = "profile"),
-    all(feature = "mobile_and_policy", feature = "profile"),
 ))]
 compile_error!("select one app at a time");
 
@@ -58,8 +50,6 @@ const APP: &str = "arm";
 const APP: &str = "drone";
 #[cfg(feature = "mobile_and_policy")]
 const APP: &str = "mobile_and_policy";
-#[cfg(feature = "profile")]
-const APP: &str = "profile";
 
 /// A time limit in microseconds for each board.
 #[derive(Clone, Copy)]

@@ -14,9 +14,9 @@ root.
 
 ## What it prints
 
-Three budgeted apps, and a `profile` app for development. Each is one process, and each starts
-with the two counter checks. Each check runs eight times: the first run gives the cold figure, and
-the best and the worst of the other seven give the warm figures.
+Three apps. Each is one process, and each starts with the two counter checks. Each check runs
+eight times: the first run gives the cold figure, and the best and the worst of the other seven
+give the warm figures.
 
 ```
 HILSHARE_START_EXECUTION
@@ -42,7 +42,6 @@ HILSHARE_RESULT=PASS
 | `arm` | The math checks; Franka Panda RNEA, CRBA and ABA against Pinocchio; inverse kinematics against mink; the `f32` computed-torque tick with the momentum observer; the `Dual` derivative `∂τ/∂q̈ = H` |
 | `drone` | The `f32` Skydio X2 tick at hover and its attitude-and-mixer part |
 | `mobile_and_policy` | The `f32` coordinated-turn EKF and pure-pursuit tick; the MLP policy in `f64` and `f32` against numpy |
-| `profile` | Split and difference checks: `f32` `sin`/`cos`/`sqrt`/`tanh`, the Franka FK, RNEA, CRBA and ABA from a solved state, ESKF and EKF `predict`/`update`, `SO3::exp` at `Dual<f32>`, one MLP layer from flash and from RAM. No budgets; never in `silicon.md` |
 
 elf2tab pads a Cortex-M TBF to a power of two, and the Nucleo-F411RE app region is 256 KB, so one
 app cannot hold every check. Each app has a 48 KB stack: the `f64` and `Dual` dynamics frames are
@@ -83,8 +82,7 @@ CI does not run the app on a board. A maintainer starts the `Board` workflow by 
 
 `Board` takes two inputs: `apps` (default `arm drone mobile_and_policy`) and `boards` (a JSON
 array, default all five). Subsets are handy for a quick check of one change. Budgets and
-`silicon.md` only ever come from full runs with the defaults. To run the profile app:
-`gh workflow run board.yml --ref <branch> -f apps=profile`.
+`silicon.md` only ever come from full runs with the defaults.
 
 ## Budgets
 
