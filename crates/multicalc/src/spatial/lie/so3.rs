@@ -98,6 +98,14 @@ impl<T: Numeric> SO3<T> {
         }
     }
 
+    /// `exp(θ·n̂)` for a unit `axis`. Smooth at `θ = 0`, so a `Dual` derivative stays finite there.
+    #[inline]
+    pub(crate) fn from_unit_axis_angle(axis: Vector3D<T>, angle: T) -> Self {
+        SO3 {
+            quaternion: Quaternion::from_unit_axis_angle(axis, angle),
+        }
+    }
+
     /// The logarithm, returning `φ` with `‖φ‖ ≤ π` (shortest path). Well-defined across θ = π.
     #[inline]
     pub fn log(self) -> Vector3D<T> {

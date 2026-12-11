@@ -371,7 +371,8 @@ impl<const MAX_JOINTS: usize, const MAX_CONFIG: usize, T: Numeric>
                         .get(offset)
                         .ok_or(KinematicsError::NonFinite)?;
                     let displacement = reading - joint.zero_offset();
-                    let rotation = SO3::exp(joint.axis().scale(displacement));
+                    // The tree stores a unit axis for each movable joint.
+                    let rotation = SO3::from_unit_axis_angle(joint.axis(), displacement);
                     let anchor = joint.anchor();
                     SE3::from_parts(rotation, anchor - rotation.act(anchor))
                 }
