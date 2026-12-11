@@ -963,10 +963,7 @@ impl<const MEASUREMENT_DIMENSION: usize, T: Numeric>
 
         let rotation_error = Vector::new([error[6], error[7], error[8]]);
         let rotation_block = Matrix3D::<T>::identity() - SO3::hat(rotation_error).scale(T::HALF);
-        let mut reset = Matrix::<ERROR_DIMENSION, ERROR_DIMENSION, T>::identity();
-        write_block(&mut reset, 6, 6, rotation_block);
-
-        self.covariance = reset * self.covariance * reset.transpose();
+        self.covariance = reset_covariance(&self.covariance, &rotation_block);
     }
 
     /// Evens the spread out and lifts any direction that has gone negative back to
@@ -1092,6 +1089,34 @@ fn propagated_covariance<T: Numeric>(
             result[(row, column)] = left[(row, column)] + timestep * left[(row, 3 + column)];
             result[(row, 3 + column)] = velocity_column;
             result[(row, 6 + column)] = rotation_column;
+        }
+    }
+    result
+}
+
+/// `G·P·Gᵀ` for `G = I` with `rotation_block` at (6, 6): only rows and columns 6–8 change.
+fn reset_covariance<T: Numeric>(
+    covariance: &Matrix<ERROR_DIMENSION, ERROR_DIMENSION, T>,
+    rotation_block: &Matrix3D<T>,
+) -> Matrix<ERROR_DIMENSION, ERROR_DIMENSION, T> {
+    let mut left = *covariance;
+    for column in 0..ERROR_DIMENSION {
+        for row in 0..3 {
+            let mut value = T::ZERO;
+            for inner in 0..3 {
+                value += rotation_block[(row, inner)] * covariance[(6 + inner, column)];
+            }
+            left[(6 + row, column)] = value;
+        }
+    }
+    let mut result = left;
+    for row in 0..ERROR_DIMENSION {
+        for column in 0..3 {
+            let mut value = T::ZERO;
+            for inner in 0..3 {
+                value += left[(row, 6 + inner)] * rotation_block[(column, inner)];
+            }
+            result[(row, 6 + column)] = value;
         }
     }
     result

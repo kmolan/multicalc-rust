@@ -1195,3 +1195,42 @@ fn predict_matches_dense_transition_product() {
         }
     }
 }
+
+#[test]
+fn reset_matches_dense_product() {
+    use multicalc_testkit::tol::{Tol, assert_scalar_close};
+    let mut filter = ErrorStateKalmanFilter::<3, f64>::new(
+        tilted_state(),
+        banded_covariance(),
+        realistic_imu_noise(),
+        Matrix::from_diagonal([0.01; 3]),
+    );
+    let error = Vector::<15, f64>::from_fn(|index| {
+        let sign = if index % 2 == 0 { 1.0 } else { -1.0 };
+        0.01 * (index as f64 + 1.0) * sign
+    });
+    let rotation_error = Vector::new([error[6], error[7], error[8]]);
+    let mut reset = Matrix::<15, 15, f64>::identity();
+    let rotation_block = Matrix3D::identity() - SO3::hat(rotation_error).scale(0.5);
+    for row in 0..3 {
+        for column in 0..3 {
+            reset[(6 + row, 6 + column)] = rotation_block[(row, column)];
+        }
+    }
+    let expected = reset * banded_covariance() * reset.transpose();
+
+    filter.inject_error_and_reset(error);
+    let got = filter.covariance();
+    for row in 0..15 {
+        for column in 0..15 {
+            assert_scalar_close(
+                got[(row, column)],
+                expected[(row, column)],
+                Tol {
+                    abs: 1e-15,
+                    rel: 1e-13,
+                },
+            );
+        }
+    }
+}
