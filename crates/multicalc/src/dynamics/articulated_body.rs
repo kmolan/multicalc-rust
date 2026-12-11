@@ -796,24 +796,22 @@ impl<const MAX_JOINTS: usize, const MAX_CONFIG: usize, T: Numeric>
                 if axis_inertia <= T::ZERO {
                     return Err(DynamicsError::NonPositiveArticulatedInertia);
                 }
-                let inverse_axis_inertia = T::ONE / axis_inertia;
                 let axis_residual = applied
                     - joint.damping() * rate
                     - joint.friction_loss() * coulomb_direction(rate)
                     - subspace.dot_wrench(bias_wrench);
 
-                // `U·Uᵀ/D`, the rank-one term the joint's own freedom takes out of `I^A`, with `1/D`
-                // formed one time.
+                // `U·Uᵀ/D`, the rank-one term the joint's own freedom takes out of `I^A`.
                 let axis_column = axis_wrench.to_vector();
                 let projected_inertia = articulated_inertia
                     - Matrix::from_fn(|row, column| {
                         *axis_column.get(row).unwrap_or(&T::ZERO)
                             * *axis_column.get(column).unwrap_or(&T::ZERO)
-                            * inverse_axis_inertia
+                            / axis_inertia
                     });
                 let projected_wrench = bias_wrench
                     + Wrench::from_vector(projected_inertia * bias_velocity.to_vector())
-                    + axis_wrench.scale(axis_residual * inverse_axis_inertia);
+                    + axis_wrench.scale(axis_residual / axis_inertia);
 
                 *workspace
                     .axis_wrenches
