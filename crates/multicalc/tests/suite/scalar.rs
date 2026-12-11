@@ -1983,3 +1983,40 @@ mod reverse {
         }
     }
 }
+
+#[test]
+fn sin_cos_matches_sin_and_cos() {
+    use multicalc::scalar::{Dual, Numeric};
+    for input in [-7.5, -1.0, 0.0, 0.3, 2.0, 100.0] {
+        assert_eq!(
+            Numeric::sin_cos(input),
+            (Numeric::sin(input), Numeric::cos(input)),
+            "{input}"
+        );
+        let narrow = input as f32;
+        let (sine, cosine) = Numeric::sin_cos(narrow);
+        assert_eq!(
+            (sine.to_bits(), cosine.to_bits()),
+            (
+                Numeric::sin(narrow).to_bits(),
+                Numeric::cos(narrow).to_bits()
+            ),
+            "{input}"
+        );
+        let derivative = 2.5;
+        for dual in [Dual::variable(input), Dual::new(input, derivative)] {
+            let (sine, cosine) = dual.sin_cos();
+            let (want_sine, want_cosine) = (dual.sin(), dual.cos());
+            assert_eq!(
+                (sine.value, sine.deriv, cosine.value, cosine.deriv),
+                (
+                    want_sine.value,
+                    want_sine.deriv,
+                    want_cosine.value,
+                    want_cosine.deriv
+                ),
+                "{input}"
+            );
+        }
+    }
+}
