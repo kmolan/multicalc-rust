@@ -677,11 +677,15 @@ impl Numeric for f32 {
     }
     #[inline]
     fn sin(self) -> Self {
-        libm::sinf(self)
+        sine_f32(self)
     }
     #[inline]
     fn cos(self) -> Self {
-        libm::cosf(self)
+        cosine_f32(self)
+    }
+    #[inline]
+    fn sin_cos(self) -> (Self, Self) {
+        sine_cosine_f32(self)
     }
     #[inline]
     fn tan(self) -> Self {
@@ -808,5 +812,132 @@ impl Numeric for f32 {
     #[inline]
     fn is_infinite(self) -> bool {
         f32::is_infinite(self)
+    }
+}
+
+// Cephes Math Library, single/sinf.c: the reduction constants `DP1..DP3` (times 2) and the
+// polynomials `sincof`, `coscof`. Copyright 1985, 1987, 1988, 1992 by Stephen L. Moshier.
+// This software is derived from the Cephes Math Library and is incorporated herein by permission
+// of the author. Distributed under the 3-clause BSD license:
+//
+// All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are met:
+//     * Redistributions of source code must retain the above copyright
+//       notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above copyright
+//       notice, this list of conditions and the following disclaimer in the
+//       documentation and/or other materials provided with the distribution.
+//     * Neither the name of the <organization> nor the
+//       names of its contributors may be used to endorse or promote products
+//       derived from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+// ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT HOLDER> BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+// SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+/// `|x|` above which `f32` `sin`/`cos` use `libm`.
+const SINE_COSINE_REDUCTION_LIMIT: f32 = 4.0;
+/// `2/π`.
+const TWO_OVER_PI: f32 = f32::from_bits(0x3f22_f983);
+/// `π/2 = P₁ + P₂ + P₃`. `P₁` has 8 significant bits, so `k·P₁` is exact for `|k| < 2¹⁶`.
+const PI_OVER_TWO_HIGH: f32 = f32::from_bits(0x3fc9_0000); // 1.5703125
+const PI_OVER_TWO_MIDDLE: f32 = f32::from_bits(0x39fd_a000); // 4.837512969970703125e-4
+const PI_OVER_TWO_LOW: f32 = f32::from_bits(0x33a2_2169); // 7.54978995489188216e-8
+/// `sin(r) ≈ r + r·z·((S₀·z + S₁)·z + S₂)`, `z = r²`, `|r| ≤ π/4`.
+const SINE_COEFFICIENTS: [f32; 3] = [
+    f32::from_bits(0xb94c_a1f9), // -1.9515295891e-4
+    f32::from_bits(0x3c08_839e), // 8.3321608736e-3
+    f32::from_bits(0xbe2a_aaa3), // -1.6666654611e-1
+];
+/// `cos(r) ≈ (z²·((C₀·z + C₁)·z + C₂) − z/2) + 1`, `z = r²`, `|r| ≤ π/4`.
+const COSINE_COEFFICIENTS: [f32; 3] = [
+    f32::from_bits(0x37cc_f5ce), // 2.443315711809948e-5
+    f32::from_bits(0xbab6_061a), // -1.388731625493765e-3
+    f32::from_bits(0x3d2a_aaa5), // 4.166664568298827e-2
+];
+
+/// `|x| ≤ SINE_COSINE_REDUCTION_LIMIT`; false for NaN.
+#[inline]
+fn reducible(x: f32) -> bool {
+    f32::abs(x) <= SINE_COSINE_REDUCTION_LIMIT
+}
+
+/// `(k & 3, r)` with `x = k·π/2 + r` and `|r| ≲ π/4`, for `|x| ≤ SINE_COSINE_REDUCTION_LIMIT`.
+#[inline]
+fn quadrant_and_remainder(x: f32) -> (i32, f32) {
+    let quotient = x * TWO_OVER_PI;
+    let quadrant = (quotient + f32::copysign(0.5, quotient)) as i32;
+    let multiple = quadrant as f32;
+    let remainder = ((x - multiple * PI_OVER_TWO_HIGH) - multiple * PI_OVER_TWO_MIDDLE)
+        - multiple * PI_OVER_TWO_LOW;
+    (quadrant & 3, remainder)
+}
+
+#[inline]
+fn sine_polynomial(remainder: f32) -> f32 {
+    let square = remainder * remainder;
+    let [first, second, third] = SINE_COEFFICIENTS;
+    remainder + remainder * square * ((first * square + second) * square + third)
+}
+
+#[inline]
+fn cosine_polynomial(remainder: f32) -> f32 {
+    let square = remainder * remainder;
+    let [first, second, third] = COSINE_COEFFICIENTS;
+    (square * square * ((first * square + second) * square + third) - 0.5 * square) + 1.0
+}
+
+/// `sin x` within 2 ulp on `|x| ≤ SINE_COSINE_REDUCTION_LIMIT`, else `libm::sinf`.
+#[inline]
+fn sine_f32(x: f32) -> f32 {
+    if !reducible(x) {
+        return libm::sinf(x);
+    }
+    let (quadrant, remainder) = quadrant_and_remainder(x);
+    match quadrant {
+        0 => sine_polynomial(remainder),
+        1 => cosine_polynomial(remainder),
+        2 => -sine_polynomial(remainder),
+        _ => -cosine_polynomial(remainder),
+    }
+}
+
+/// `cos x` within 2 ulp on `|x| ≤ SINE_COSINE_REDUCTION_LIMIT`, else `libm::cosf`.
+#[inline]
+fn cosine_f32(x: f32) -> f32 {
+    if !reducible(x) {
+        return libm::cosf(x);
+    }
+    let (quadrant, remainder) = quadrant_and_remainder(x);
+    match quadrant {
+        0 => cosine_polynomial(remainder),
+        1 => -sine_polynomial(remainder),
+        2 => -cosine_polynomial(remainder),
+        _ => sine_polynomial(remainder),
+    }
+}
+
+/// `(sin x, cos x)`, each bit-identical to `sine_f32` and `cosine_f32`.
+#[inline]
+fn sine_cosine_f32(x: f32) -> (f32, f32) {
+    if !reducible(x) {
+        return (libm::sinf(x), libm::cosf(x));
+    }
+    let (quadrant, remainder) = quadrant_and_remainder(x);
+    let (sine, cosine) = (sine_polynomial(remainder), cosine_polynomial(remainder));
+    match quadrant {
+        0 => (sine, cosine),
+        1 => (cosine, -sine),
+        2 => (-sine, -cosine),
+        _ => (-cosine, sine),
     }
 }

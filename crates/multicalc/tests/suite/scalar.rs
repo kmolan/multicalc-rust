@@ -2020,3 +2020,93 @@ fn sin_cos_matches_sin_and_cos() {
         }
     }
 }
+
+mod f32_sine_cosine {
+    use multicalc::scalar::Numeric;
+
+    /// The distance in ulp between two finite `f32`, with `−0 = +0`.
+    fn ulp_distance(left: f32, right: f32) -> u64 {
+        let ordered = |value: f32| {
+            let bits = value.to_bits() as i32;
+            if bits < 0 {
+                i64::from(i32::MIN) - i64::from(bits)
+            } else {
+                i64::from(bits)
+            }
+        };
+        (ordered(left) - ordered(right)).unsigned_abs()
+    }
+
+    /// Checks `sin`, `cos` and `sin_cos` at one input; returns the larger ulp error.
+    fn check(input: f32) -> u64 {
+        let sine = Numeric::sin(input);
+        let cosine = Numeric::cos(input);
+        let (pair_sine, pair_cosine) = Numeric::sin_cos(input);
+        assert_eq!(
+            (pair_sine.to_bits(), pair_cosine.to_bits()),
+            (sine.to_bits(), cosine.to_bits()),
+            "{input}"
+        );
+        let want_sine = f64::from(input).sin() as f32;
+        let want_cosine = f64::from(input).cos() as f32;
+        ulp_distance(sine, want_sine).max(ulp_distance(cosine, want_cosine))
+    }
+
+    #[test]
+    fn within_two_ulp_sampled() {
+        const STRIDE: usize = 4099;
+        let limit = 4.0_f32;
+        let mut inputs = Vec::new();
+        for bits in (0..=16384.0_f32.to_bits()).step_by(STRIDE) {
+            let value = f32::from_bits(bits);
+            inputs.extend([value, -value]);
+        }
+        let quarter_pi = core::f32::consts::FRAC_PI_4;
+        inputs.extend([
+            0.0,
+            -0.0,
+            f32::MIN_POSITIVE,
+            f32::from_bits(1),
+            limit,
+            f32::from_bits(limit.to_bits() + 1),
+        ]);
+        for edge in [quarter_pi, -quarter_pi] {
+            inputs.extend([
+                edge,
+                f32::from_bits(edge.to_bits() - 1),
+                f32::from_bits(edge.to_bits() + 1),
+            ]);
+        }
+        let last_multiple = (f64::from(limit) * 2.0 / core::f64::consts::PI).round() as u32;
+        for multiple in 1..=last_multiple {
+            let nearest = (f64::from(multiple) * core::f64::consts::FRAC_PI_2) as f32;
+            inputs.extend([
+                nearest,
+                f32::from_bits(nearest.to_bits() - 1),
+                f32::from_bits(nearest.to_bits() + 1),
+            ]);
+        }
+        for input in inputs {
+            let error = check(input);
+            assert!(error <= 2, "{input}: {error} ulp");
+        }
+        assert!(Numeric::sin(f32::NAN).is_nan());
+        assert!(Numeric::sin(f32::INFINITY).is_nan());
+        assert!(Numeric::cos(f32::NEG_INFINITY).is_nan());
+    }
+
+    #[test]
+    #[ignore = "sweeps 1.2e9 inputs; run in release"]
+    fn within_two_ulp_exhaustive() {
+        let mut worst = (0, 0.0_f32);
+        for bits in 0..=16384.0_f32.to_bits() {
+            let input = f32::from_bits(bits);
+            let error = check(input);
+            if error > worst.0 {
+                worst = (error, input);
+            }
+        }
+        println!("maximum {} ulp at {:e}", worst.0, worst.1);
+        assert!(worst.0 <= 2, "maximum {} ulp at {:e}", worst.0, worst.1);
+    }
+}
