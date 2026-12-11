@@ -304,6 +304,23 @@ const UNBUDGETED: Budget = Budget {
 pub const CHECKS: &[Check] = &[
     (cycle_counter_sanity, UNBUDGETED),
     (cycle_counter_overhead, UNBUDGETED),
+    (profile::sin_f32, UNBUDGETED),
+    (profile::cos_f32, UNBUDGETED),
+    (profile::sqrt_f32, UNBUDGETED),
+    (profile::tanh_f32, UNBUDGETED),
+    (profile::franka_forward_kinematics_f32, UNBUDGETED),
+    (profile::franka_forward_kinematics_f64, UNBUDGETED),
+    (profile::franka_inverse_dynamics_solved_f32, UNBUDGETED),
+    (profile::franka_inverse_dynamics_solved_f64, UNBUDGETED),
+    (profile::franka_mass_matrix_solved_f32, UNBUDGETED),
+    (profile::franka_mass_matrix_solved_f64, UNBUDGETED),
+    (profile::franka_forward_dynamics_solved_f32, UNBUDGETED),
+    (profile::franka_forward_dynamics_solved_f64, UNBUDGETED),
+    (profile::eskf_predict_f32, UNBUDGETED),
+    (profile::eskf_update_f32, UNBUDGETED),
+    (profile::ekf_predict_f32, UNBUDGETED),
+    (profile::ekf_update_f32, UNBUDGETED),
+    (profile::mlp_layer_64x64_f32, UNBUDGETED),
 ];
 
 /// `cycle_counter_overhead`'s place in [`CHECKS`].
