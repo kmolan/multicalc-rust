@@ -174,6 +174,16 @@ pub const CHECKS: &[Check] = &[
             nucleo_h753zi: 125,
         },
     ),
+    (
+        arm::franka_inverse_kinematics,
+        Budget {
+            nucleo_f411re: u32::MAX,
+            raspberry_pi_pico_2: u32::MAX,
+            xiao_esp32c3: u32::MAX,
+            nrf52840_dk: u32::MAX,
+            nucleo_h753zi: u32::MAX,
+        },
+    ),
     // Last: a stack fault here leaves the other lines printed.
     (
         arm::franka_inverse_dynamics_derivative,
