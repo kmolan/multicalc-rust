@@ -12,6 +12,10 @@ on:
         description: Also build the TAB of each app.
         type: boolean
         default: false
+      apps:
+        description: The apps to build, separated by spaces.
+        type: string
+        default: arm drone mobile_and_policy
 
 permissions:
   contents: read
@@ -59,6 +63,8 @@ jobs:
       # The TAB of each app, with the ELF and the TBF of each board.
       - name: Build the TAB
         if: inputs.full
+        env:
+          HILSHARE_APPS: ${{ inputs.apps }}
         run: ./build-tab.sh
       - uses: actions/upload-artifact@v4
         if: inputs.full
