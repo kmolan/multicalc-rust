@@ -6,9 +6,9 @@ use core::hint::black_box;
 use multicalc::estimation::{
     ConstantTurnAndSpeed, ErrorStateKalmanFilter, ExtendedKalmanFilter, ImuNoise, NominalState,
 };
-use multicalc::linear_algebra::{Matrix, Vector};
+use multicalc::linear_algebra::{Matrix, Vector, Vector3D};
 use multicalc::mlp_inference::{Activation, Layer};
-use multicalc::scalar::{Numeric, Primal};
+use multicalc::scalar::{Dual, Numeric, Primal, VectorFn};
 use multicalc::spatial::SO3;
 
 use super::{CheckOutcome, arm, close, drone, failed, mobile_and_policy};
@@ -28,6 +28,8 @@ const SECOND_LAYER_WEIGHTS: usize =
 const SECOND_LAYER_BIASES: usize =
     SECOND_LAYER_WEIGHTS + mobile_and_policy::HIDDEN * mobile_and_policy::HIDDEN;
 const SECOND_LAYER_END: usize = SECOND_LAYER_BIASES + mobile_and_policy::HIDDEN;
+/// The `Dual` passes of the ESKF position update: one for each of the 15 error components.
+const EXPONENTIAL_CALLS: usize = 15;
 
 /// `PRIMITIVE_CALLS` calls of `single` over `inputs`, against the sum of `double`.
 fn primitive(
@@ -518,16 +520,10 @@ pub fn ekf_update_f32() -> CheckOutcome {
     }
 }
 
-/// `REPEATS_F32` passes of the 64×64 ReLU layer of the policy over `parameters`, against the
-/// same layer over the `f64` parameters.
-fn mlp_layer(name: &'static str, parameters: &[f32]) -> CheckOutcome {
+/// `REPEATS_F32` passes of the 64×64 ReLU layer of the policy over `weights` and `biases`,
+/// against the same layer over the `f64` parameters.
+fn mlp_layer(name: &'static str, weights: &[f32], biases: &[f32]) -> CheckOutcome {
     const HIDDEN: usize = mobile_and_policy::HIDDEN;
-    let (Some(weights), Some(biases)) = (
-        parameters.get(SECOND_LAYER_WEIGHTS..SECOND_LAYER_BIASES),
-        parameters.get(SECOND_LAYER_BIASES..SECOND_LAYER_END),
-    ) else {
-        return failed(name, 0);
-    };
     let (Ok(layer), Ok(reference)) = (
         Layer::<HIDDEN, HIDDEN, f32>::try_from_slices(weights, biases, Activation::Relu),
         Layer::<HIDDEN, HIDDEN, f64>::try_from_slices(
@@ -560,8 +556,131 @@ fn mlp_layer(name: &'static str, parameters: &[f32]) -> CheckOutcome {
 
 /// The 64×64 policy layer, its parameters read from flash.
 pub fn mlp_layer_64x64_f32() -> CheckOutcome {
-    mlp_layer(
-        "mlp_layer_64x64_f32",
-        &mobile_and_policy::POLICY_PARAMETERS_F32,
+    const NAME: &str = "mlp_layer_64x64_f32";
+    let parameters = &mobile_and_policy::POLICY_PARAMETERS_F32;
+    let (Some(weights), Some(biases)) = (
+        parameters.get(SECOND_LAYER_WEIGHTS..SECOND_LAYER_BIASES),
+        parameters.get(SECOND_LAYER_BIASES..SECOND_LAYER_END),
+    ) else {
+        return failed(NAME, 0);
+    };
+    mlp_layer(NAME, weights, biases)
+}
+
+/// The 64×64 policy layer, its parameters copied to the stack. Less `mlp_layer_64x64_f32`, the
+/// cost of the flash fetches.
+pub fn mlp_layer_64x64_f32_ram() -> CheckOutcome {
+    const NAME: &str = "mlp_layer_64x64_f32_ram";
+    let Some(source) =
+        mobile_and_policy::POLICY_PARAMETERS_F32.get(SECOND_LAYER_WEIGHTS..SECOND_LAYER_END)
+    else {
+        return failed(NAME, 0);
+    };
+    let mut copy = [0.0_f32; SECOND_LAYER_END - SECOND_LAYER_WEIGHTS];
+    copy.copy_from_slice(source);
+    let copy = black_box(copy);
+    let (weights, biases) = copy.split_at(SECOND_LAYER_BIASES - SECOND_LAYER_WEIGHTS);
+    mlp_layer(NAME, weights, biases)
+}
+
+/// `REPEATS_F32 × EXPONENTIAL_CALLS` calls of `SO3::exp` at `Dual<f32>`, one seeded component
+/// each: the `Dual` passes of `eskf_update_f32`, less the rest of the update.
+pub fn so3_exponential_dual_f32() -> CheckOutcome {
+    const NAME: &str = "so3_exponential_dual_f32";
+    let inputs: [Vector3D<Dual<f32>>; EXPONENTIAL_CALLS] =
+        black_box(core::array::from_fn(|index| {
+            let scale = index as f32;
+            let values = [0.01 * scale, -0.02 * scale, 0.03 * scale];
+            Vector::from_fn(|component| {
+                if component == index % 3 {
+                    Dual::variable(values[component])
+                } else {
+                    Dual::constant(values[component])
+                }
+            })
+        }));
+
+    let start = cycles::read();
+    let mut rotations = [SO3::<Dual<f32>>::identity(); EXPONENTIAL_CALLS];
+    for _ in 0..REPEATS_F32 {
+        for (rotation, &input) in rotations.iter_mut().zip(&inputs) {
+            *rotation = black_box(SO3::exp(input));
+        }
+    }
+    let elapsed = cycles::read().wrapping_sub(start);
+
+    let passed = rotations.iter().all(|rotation| {
+        close(
+            f64::from(rotation.quaternion().norm().value),
+            1.0,
+            1e-5,
+            0.0,
+        )
+    });
+    CheckOutcome {
+        name: NAME,
+        passed,
+        cycles: elapsed,
+        value: f64::from(rotations[EXPONENTIAL_CALLS - 1].quaternion().w().value),
+    }
+}
+
+/// A linear model the size of `ConstantTurnAndSpeed`, with no trigonometry.
+struct LinearTurn {
+    timestep: f32,
+}
+
+impl VectorFn<5, 5> for LinearTurn {
+    fn eval<S: Numeric>(&self, state: &[S; 5]) -> [S; 5] {
+        let [x, y, heading, speed, turn_rate] = *state;
+        let timestep = S::from_f64(f64::from(self.timestep));
+        [
+            x + speed * timestep,
+            y + turn_rate * timestep,
+            heading + turn_rate * timestep,
+            speed,
+            turn_rate,
+        ]
+    }
+}
+
+/// `REPEATS_F32` EKF ticks (predict with `motion`, position update) of the mobile tick.
+fn ekf_tick<Motion: VectorFn<5, 5>>(name: &'static str, motion: &Motion) -> CheckOutcome {
+    let Some((mut filter, last_fix)) = mobile_filter() else {
+        return failed(name, 0);
+    };
+    let motion = black_box(motion);
+    let last_fix = black_box(last_fix);
+
+    let start = cycles::read();
+    let mut every_call_ok = true;
+    for _ in 0..REPEATS_F32 {
+        every_call_ok &= black_box(filter.predict(motion)).is_ok();
+        every_call_ok &=
+            black_box(filter.update(&mobile_and_policy::GlobalPosition, last_fix)).is_ok();
+    }
+    let elapsed = cycles::read().wrapping_sub(start);
+
+    CheckOutcome {
+        name,
+        passed: every_call_ok && finite_state(&filter),
+        cycles: elapsed,
+        value: f64::from(filter.state()[0]),
+    }
+}
+
+/// The EKF tick with the CTRV model.
+pub fn ekf_tick_constant_turn_f32() -> CheckOutcome {
+    ekf_tick("ekf_tick_constant_turn_f32", &coordinated_turn())
+}
+
+/// The EKF tick with `LinearTurn`. Less `ekf_tick_constant_turn_f32`, the cost of the CTRV model
+/// in the six `Dual` passes.
+pub fn ekf_tick_linear_f32() -> CheckOutcome {
+    ekf_tick(
+        "ekf_tick_linear_f32",
+        &LinearTurn {
+            timestep: fixtures::COORDINATED_TURN_TIMESTEP as f32,
+        },
     )
 }

@@ -321,6 +321,10 @@ pub const CHECKS: &[Check] = &[
     (profile::ekf_predict_f32, UNBUDGETED),
     (profile::ekf_update_f32, UNBUDGETED),
     (profile::mlp_layer_64x64_f32, UNBUDGETED),
+    (profile::so3_exponential_dual_f32, UNBUDGETED),
+    (profile::ekf_tick_constant_turn_f32, UNBUDGETED),
+    (profile::ekf_tick_linear_f32, UNBUDGETED),
+    (profile::mlp_layer_64x64_f32_ram, UNBUDGETED),
 ];
 
 /// `cycle_counter_overhead`'s place in [`CHECKS`].
