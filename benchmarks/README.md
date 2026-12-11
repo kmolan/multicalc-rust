@@ -14,15 +14,15 @@ on the FPU:
 
 | Check | Time |
 | --- | ---: |
-| Franka Panda control tick: computed torque and momentum observer | 0.70 ms |
+| Franka Panda control tick: computed torque and momentum observer | 0.45 ms |
 | Skydio X2 attitude control and mixer | 16 µs |
-| Skydio X2 control tick: ESKF, LQR, thrust, attitude, mixer | 1.86 ms |
-| MLP policy, 22→64→64→4 | 0.53 ms |
+| Skydio X2 control tick: ESKF, LQR, thrust, attitude, mixer | 0.79 ms |
+| MLP policy, 22→64→64→4 | 0.42 ms |
 
-On all three boards, RNEA, CRBA and ABA of the Franka agree with Pinocchio to `1e-10` in `f64`. The
-Cortex-M FPUs are single precision, so the `f64` rows show accuracy, not speed. One `Dual` RNEA pass
-gives the exact column `∂τ/∂q̈` on each board. On the Nucleo, the worst of seven runs of the arm
-tick is within 0.1% of the best. [`silicon.md`](silicon.md) has each check on the Nucleo, a
+On all five boards, RNEA, CRBA and ABA of the Franka agree with Pinocchio to `1e-10` in `f64`.
+Only the H753's Cortex-M7 has a double-precision FPU, so on the other boards the `f64` rows show
+accuracy, not speed. One `Dual` RNEA pass gives the exact column `∂τ/∂q̈` on each board. On the
+Nucleo, the worst of seven runs of the arm tick is within 0.2% of the best. [`silicon.md`](silicon.md) has each check on the Nucleo, a
 Cortex-M33, an RV32IMC, a second Cortex-M4F and a Cortex-M7.
 
 ## Accuracy
