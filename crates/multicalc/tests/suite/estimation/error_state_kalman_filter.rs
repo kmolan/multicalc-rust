@@ -1127,3 +1127,71 @@ fn gate_rejects_unusable_thresholds() {
         Some(THREE_DEGREE_GATE)
     );
 }
+
+// ---- structured covariance products -----------------------------------------
+
+/// `P[i][j] = 0.01·exp(−|i−j|) + 0.1·δᵢⱼ`: dense and positive definite.
+fn banded_covariance() -> Matrix<15, 15, f64> {
+    Matrix::from_fn(|row, column| {
+        let distance = (row as f64 - column as f64).abs();
+        0.01 * (-distance).exp() + if row == column { 0.1 } else { 0.0 }
+    })
+}
+
+/// A tilted, moving, biased state.
+fn tilted_state() -> NominalState<f64> {
+    NominalState::new(
+        Vector::new([0.5, -1.0, 2.0]),
+        Vector::new([0.3, 0.1, -0.2]),
+        SO3::exp(Vector::new([0.3, -0.2, 0.5])),
+        Vector::new([0.01, -0.02, 0.015]),
+        Vector::new([0.05, 0.02, -0.03]),
+    )
+}
+
+#[test]
+fn predict_matches_dense_transition_product() {
+    use multicalc_testkit::tol::{Tol, assert_scalar_close};
+    let noise = realistic_imu_noise();
+    let mut filter = ErrorStateKalmanFilter::<3, f64>::new(
+        tilted_state(),
+        banded_covariance(),
+        noise,
+        Matrix::from_diagonal([0.01; 3]),
+    );
+    let gyroscope_reading = Vector::new([0.4, -0.1, 0.2]);
+    let accelerometer_reading = Vector::new([0.3, 0.2, 9.6]);
+    let timestep = 0.01;
+
+    let transition =
+        filter.error_state_transition(gyroscope_reading, accelerometer_reading, timestep);
+    let mut expected = transition * banded_covariance() * transition.transpose();
+    let velocity_noise = noise.accelerometer_noise_density * timestep;
+    let rotation_noise = noise.gyroscope_noise_density * timestep;
+    for offset in 0..3 {
+        expected[(3 + offset, 3 + offset)] += velocity_noise * velocity_noise;
+        expected[(6 + offset, 6 + offset)] += rotation_noise * rotation_noise;
+        expected[(9 + offset, 9 + offset)] +=
+            noise.gyroscope_bias_random_walk * noise.gyroscope_bias_random_walk * timestep;
+        expected[(12 + offset, 12 + offset)] +=
+            noise.accelerometer_bias_random_walk * noise.accelerometer_bias_random_walk * timestep;
+    }
+    let expected = expected.symmetrized();
+
+    filter
+        .predict(gyroscope_reading, accelerometer_reading, timestep)
+        .unwrap();
+    let got = filter.covariance();
+    for row in 0..15 {
+        for column in 0..15 {
+            assert_scalar_close(
+                got[(row, column)],
+                expected[(row, column)],
+                Tol {
+                    abs: 1e-14,
+                    rel: 1e-12,
+                },
+            );
+        }
+    }
+}

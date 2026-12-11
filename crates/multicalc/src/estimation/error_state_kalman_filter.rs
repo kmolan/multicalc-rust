@@ -600,20 +600,29 @@ impl<const MEASUREMENT_DIMENSION: usize, T: Numeric>
         }
 
         // Built before the guess moves, because it describes the step from where the guess is now.
-        let transition =
-            self.error_state_transition(gyroscope_reading, accelerometer_reading, timestep);
+        let (push_sensitivity, bias_sensitivity, turn_transfer) =
+            self.transition_blocks(gyroscope_reading, accelerometer_reading, timestep);
         let propagated = self.nominal_state.propagated(
             gyroscope_reading,
             accelerometer_reading,
             timestep,
             self.gravity,
         );
-        if !propagated.is_finite() || !transition.is_finite() {
+        if !propagated.is_finite()
+            || !push_sensitivity.is_finite()
+            || !bias_sensitivity.is_finite()
+            || !turn_transfer.is_finite()
+        {
             return Err(EstimationError::NonFinite);
         }
 
         self.nominal_state = propagated;
-        self.propagate_covariance(transition, timestep);
+        self.propagate_covariance(
+            timestep,
+            &push_sensitivity,
+            &bias_sensitivity,
+            &turn_transfer,
+        );
         if !self.covariance.is_finite() {
             return Err(EstimationError::NonFinite);
         }
@@ -636,6 +645,25 @@ impl<const MEASUREMENT_DIMENSION: usize, T: Numeric>
         accelerometer_reading: Vector3D<T>,
         timestep: T,
     ) -> Matrix<ERROR_DIMENSION, ERROR_DIMENSION, T> {
+        let (push_sensitivity, bias_sensitivity, turn_transfer) =
+            self.transition_blocks(gyroscope_reading, accelerometer_reading, timestep);
+
+        let mut transition = Matrix::<ERROR_DIMENSION, ERROR_DIMENSION, T>::identity();
+        write_block(&mut transition, 0, 3, Matrix3D::identity().scale(timestep));
+        write_block(&mut transition, 3, 6, push_sensitivity);
+        write_block(&mut transition, 3, 12, bias_sensitivity);
+        write_block(&mut transition, 6, 6, turn_transfer);
+        write_block(&mut transition, 6, 9, Matrix3D::identity().scale(-timestep));
+        transition
+    }
+
+    /// The non-identity blocks of `error_state_transition`: `(A, B, R)` at (3, 6), (3, 12) and (6, 6).
+    fn transition_blocks(
+        &self,
+        gyroscope_reading: Vector3D<T>,
+        accelerometer_reading: Vector3D<T>,
+        timestep: T,
+    ) -> (Matrix3D<T>, Matrix3D<T>, Matrix3D<T>) {
         let turn_rate = gyroscope_reading - self.nominal_state.gyroscope_bias();
         let proper_push = accelerometer_reading - self.nominal_state.accelerometer_bias();
         let rotation = self.nominal_state.orientation().to_matrix();
@@ -647,23 +675,24 @@ impl<const MEASUREMENT_DIMENSION: usize, T: Numeric>
         // The step's own turn, taken backwards: an error measured before the turn is measured
         // against a differently-pointed frame after it.
         let turn_transfer = SO3::exp(-turn_rate * timestep).to_matrix();
-
-        let mut transition = Matrix::<ERROR_DIMENSION, ERROR_DIMENSION, T>::identity();
-        write_block(&mut transition, 0, 3, Matrix3D::identity().scale(timestep));
-        write_block(&mut transition, 3, 6, push_sensitivity);
-        write_block(&mut transition, 3, 12, bias_sensitivity);
-        write_block(&mut transition, 6, 6, turn_transfer);
-        write_block(&mut transition, 6, 9, Matrix3D::identity().scale(-timestep));
-        transition
+        (push_sensitivity, bias_sensitivity, turn_transfer)
     }
 
     /// Carries the spread through the step and adds what the IMU's own noise put into it.
     fn propagate_covariance(
         &mut self,
-        transition: Matrix<ERROR_DIMENSION, ERROR_DIMENSION, T>,
         timestep: T,
+        push_sensitivity: &Matrix3D<T>,
+        bias_sensitivity: &Matrix3D<T>,
+        turn_transfer: &Matrix3D<T>,
     ) {
-        self.covariance = transition * self.covariance * transition.transpose();
+        self.covariance = propagated_covariance(
+            &self.covariance,
+            timestep,
+            push_sensitivity,
+            bias_sensitivity,
+            turn_transfer,
+        );
 
         // The noise goes straight onto four diagonal blocks: what carries sensor noise into the
         // error only picks blocks out, so there is no product to form. Jitter in a reading is
@@ -1021,6 +1050,51 @@ impl<const MEASUREMENT_DIMENSION: usize, T: Numeric>
             .solve(error);
         Ok(error.dot(weighted))
     }
+}
+
+/// `F·P·Fᵀ` for the `F` of `error_state_transition`: `I` plus `Δt·I` at (0, 3), `A` at (3, 6),
+/// `B` at (3, 12), `R − I` at (6, 6) and `−Δt·I` at (6, 9). Rows and columns 9–14 pass through.
+fn propagated_covariance<T: Numeric>(
+    covariance: &Matrix<ERROR_DIMENSION, ERROR_DIMENSION, T>,
+    timestep: T,
+    push_sensitivity: &Matrix3D<T>,
+    bias_sensitivity: &Matrix3D<T>,
+    turn_transfer: &Matrix3D<T>,
+) -> Matrix<ERROR_DIMENSION, ERROR_DIMENSION, T> {
+    // F·P: rows 0–8 change.
+    let mut left = *covariance;
+    for column in 0..ERROR_DIMENSION {
+        for row in 0..3 {
+            let mut velocity_row = covariance[(3 + row, column)];
+            let mut rotation_row = -timestep * covariance[(9 + row, column)];
+            for inner in 0..3 {
+                velocity_row += push_sensitivity[(row, inner)] * covariance[(6 + inner, column)]
+                    + bias_sensitivity[(row, inner)] * covariance[(12 + inner, column)];
+                rotation_row += turn_transfer[(row, inner)] * covariance[(6 + inner, column)];
+            }
+            left[(row, column)] =
+                covariance[(row, column)] + timestep * covariance[(3 + row, column)];
+            left[(3 + row, column)] = velocity_row;
+            left[(6 + row, column)] = rotation_row;
+        }
+    }
+    // (F·P)·Fᵀ: columns 0–8 change.
+    let mut result = left;
+    for row in 0..ERROR_DIMENSION {
+        for column in 0..3 {
+            let mut velocity_column = left[(row, 3 + column)];
+            let mut rotation_column = -timestep * left[(row, 9 + column)];
+            for inner in 0..3 {
+                velocity_column += left[(row, 6 + inner)] * push_sensitivity[(column, inner)]
+                    + left[(row, 12 + inner)] * bias_sensitivity[(column, inner)];
+                rotation_column += left[(row, 6 + inner)] * turn_transfer[(column, inner)];
+            }
+            result[(row, column)] = left[(row, column)] + timestep * left[(row, 3 + column)];
+            result[(row, 3 + column)] = velocity_column;
+            result[(row, 6 + column)] = rotation_column;
+        }
+    }
+    result
 }
 
 /// Writes a 3×3 block into a bigger square matrix, top-left corner first.
