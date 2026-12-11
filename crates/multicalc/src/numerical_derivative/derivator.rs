@@ -1,4 +1,5 @@
 use crate::error::DiffError;
+use crate::linear_algebra::Matrix;
 use crate::scalar::{Numeric, ScalarFn, ScalarFnN, VectorFn};
 
 /// Base trait for single-variable differentiation.
@@ -132,4 +133,38 @@ pub trait DerivatorMultiVariable {
         col: usize,
         point: &[Self::Scalar; NUM_VARS],
     ) -> Result<[Self::Scalar; NUM_FUNCS], DiffError>;
+
+    /// The Jacobian `∂f/∂x` at `point` and the value `f(point)`. The default runs `jacobian_column`
+    /// once per input, then `f` once more.
+    ///
+    /// # Errors
+    /// [`DiffError::EmptyFunctionSet`] if `func` has no outputs, or any error of
+    /// [`jacobian_column`](Self::jacobian_column).
+    fn jacobian_and_value<
+        F: VectorFn<NUM_VARS, NUM_FUNCS>,
+        const NUM_VARS: usize,
+        const NUM_FUNCS: usize,
+    >(
+        &self,
+        func: &F,
+        point: &[Self::Scalar; NUM_VARS],
+    ) -> Result<
+        (
+            Matrix<NUM_FUNCS, NUM_VARS, Self::Scalar>,
+            [Self::Scalar; NUM_FUNCS],
+        ),
+        DiffError,
+    > {
+        if NUM_FUNCS == 0 {
+            return Err(DiffError::EmptyFunctionSet);
+        }
+        let mut jacobian = Matrix::<NUM_FUNCS, NUM_VARS, Self::Scalar>::zeros();
+        for column in 0..NUM_VARS {
+            let derivatives = self.jacobian_column(func, column, point)?;
+            for (row, &derivative) in derivatives.iter().enumerate() {
+                jacobian[(row, column)] = derivative;
+            }
+        }
+        Ok((jacobian, func.eval(point)))
+    }
 }

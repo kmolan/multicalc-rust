@@ -361,10 +361,10 @@ where
     where
         ProcessModel: VectorFn<STATE_DIMENSION, STATE_DIMENSION>,
     {
-        let state_transition = Jacobian::from_derivator(self.derivator.clone())
-            .evaluate(process_model, self.state.as_array())?;
-
-        let propagated = Vector::new(process_model.eval(self.state.as_array()));
+        let (state_transition, propagated) = self
+            .derivator
+            .jacobian_and_value(process_model, self.state.as_array())?;
+        let propagated = Vector::new(propagated);
         if !propagated.is_finite() || !state_transition.is_finite() {
             return Err(EstimationError::NonFinite);
         }
