@@ -293,19 +293,6 @@ impl<T: Numeric> Quaternion<T> {
         }
     }
 
-    /// `(cos(θ/2), n̂·sin(θ/2))` for a unit `axis`; no normalization.
-    #[inline]
-    pub(crate) fn from_unit_axis_angle(axis: Vector3D<T>, angle: T) -> Self {
-        let (sine, cosine) = (angle * T::HALF).sin_cos();
-        let [x, y, z] = *axis.as_array();
-        Quaternion {
-            w: cosine,
-            x: x * sine,
-            y: y * sine,
-            z: z * sine,
-        }
-    }
-
     /// The rotation whose axis-angle is the rotation vector `φ = θ·n̂` (the so(3) exponential
     /// map), as a unit quaternion. Near `θ = 0` the `cos(θ/2)` and `sin(θ/2)/θ` factors use
     /// Taylor series in `θ²`, so no `sqrt` is taken there and the AD derivative stays finite at
