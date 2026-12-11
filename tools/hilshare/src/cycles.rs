@@ -1,9 +1,10 @@
 //! The CPU clock of the kernel, and its cycle counter behind Tock's `CycleCount` driver: `CYCCNT`
-//! of the DWT on the Nucleo-F411RE and the Raspberry Pi Pico 2, `mpccr` on the XIAO ESP32-C3.
+//! of the DWT on the four Arm boards, `mpccr` on the XIAO ESP32-C3.
 //!
 //! A reading is a system call, so a timed section includes one round trip through the kernel and
-//! the work that the kernel did in that time. The counter is 32 bits: it wraps after 42.9 s at
-//! 100 MHz, 28.6 s at 150 MHz and 26.8 s at 160 MHz, and `wrapping_sub` holds across one wrap.
+//! the work that the kernel did in that time. The counter is 32 bits: it wraps after 67.1 s at
+//! 64 MHz, 42.9 s at 100 MHz, 28.6 s at 150 MHz, 26.8 s at 160 MHz and 10.7 s at 400 MHz, and
+//! `wrapping_sub` holds across one wrap.
 
 use libtock::platform::Syscalls;
 use libtock::runtime::TockSyscalls;

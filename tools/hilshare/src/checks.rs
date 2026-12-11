@@ -288,13 +288,12 @@ pub const ROUND_TRIP_CHECK_INDEX: usize = 1;
 
 /// Sanity: the counter counts CPU cycles. `SPINS` iterations of a decrement and a taken
 /// branch cost from 1 to 16 cycles each, with the system-call round trip; a counter that is
-/// stopped or absent misses that band. The nRF52840-DK kernel leaves the NVMC instruction cache
-/// off, so each fetch waits for the flash: about 9.2 cycles. The value is the cycles of one
-/// iteration.
+/// stopped or absent misses that band. The nRF52840-DK kernel turns on the NVMC instruction
+/// cache. The value is the cycles of one iteration.
 ///
 /// The loop starts a 16-byte line, so the prefetch of one iteration stays in one line on each
-/// board. The Nucleo-F411RE kernel turns on the flash prefetch and the ART caches, and the Pico 2
-/// and the XIAO run from flash through a cache, so the warm runs read the loop from a cache.
+/// board. The kernels turn on the flash caches of the Nucleo boards and the nRF52840-DK, and the
+/// Pico 2 and the XIAO run from flash through a cache, so the warm runs read the loop from a cache.
 fn cycle_counter_sanity() -> CheckOutcome {
     const SPINS: u32 = 10_000;
     let mut remaining = SPINS;
