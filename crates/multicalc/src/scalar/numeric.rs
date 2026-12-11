@@ -665,7 +665,7 @@ impl Numeric for f32 {
 
     #[inline]
     fn abs(self) -> Self {
-        libm::fabsf(self)
+        f32::abs(self)
     }
     #[inline]
     fn sqrt(self) -> Self {
@@ -746,11 +746,11 @@ impl Numeric for f32 {
     }
     #[inline]
     fn max(self, other: Self) -> Self {
-        libm::fmaxf(self, other)
+        f32::max(self, other)
     }
     #[inline]
     fn min(self, other: Self) -> Self {
-        libm::fminf(self, other)
+        f32::min(self, other)
     }
     #[inline]
     fn signum(self) -> Self {

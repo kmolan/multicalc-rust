@@ -276,6 +276,14 @@ impl<T: Numeric> Numeric for Dual<T> {
     }
     #[inline]
     fn sin(self) -> Self {
+        // A constant needs one function; a non-finite value keeps the NaN derivative of the
+        // full form.
+        if self.deriv == T::ZERO && self.value.is_finite() {
+            return Dual {
+                value: self.value.sin(),
+                deriv: T::ZERO,
+            };
+        }
         let (sine, cosine) = self.value.sin_cos();
         Dual {
             value: sine,
@@ -284,6 +292,14 @@ impl<T: Numeric> Numeric for Dual<T> {
     }
     #[inline]
     fn cos(self) -> Self {
+        // A constant needs one function; a non-finite value keeps the NaN derivative of the
+        // full form.
+        if self.deriv == T::ZERO && self.value.is_finite() {
+            return Dual {
+                value: self.value.cos(),
+                deriv: T::ZERO,
+            };
+        }
         let (sine, cosine) = self.value.sin_cos();
         Dual {
             value: cosine,

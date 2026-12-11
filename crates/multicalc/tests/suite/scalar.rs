@@ -2110,3 +2110,13 @@ mod f32_sine_cosine {
         assert!(worst.0 <= 2, "maximum {} ulp at {:e}", worst.0, worst.1);
     }
 }
+
+#[test]
+fn dual_trig_of_a_constant() {
+    use multicalc::scalar::{Dual, Numeric};
+    let input = 0.7_f64;
+    let sine = Dual::constant(input).sin();
+    assert_eq!((sine.value, sine.deriv), (input.sin(), 0.0));
+    assert!(Dual::constant(f64::NAN).sin().deriv.is_nan());
+    assert!(Dual::constant(f64::INFINITY).cos().deriv.is_nan());
+}
