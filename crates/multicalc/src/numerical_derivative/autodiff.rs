@@ -7,7 +7,6 @@
 use core::marker::PhantomData;
 
 use crate::error::DiffError;
-use crate::linear_algebra::Matrix;
 use crate::numerical_derivative::derivator::{DerivatorMultiVariable, DerivatorSingleVariable};
 use crate::scalar::{Dual, HyperDual, Jet, Numeric, ScalarFn, ScalarFnN, VectorFn};
 
@@ -217,38 +216,5 @@ impl<T: Numeric> DerivatorMultiVariable for AutoDiffMulti<T> {
 
         let outputs = func.eval(&seed);
         Ok(core::array::from_fn(|row| outputs[row].deriv))
-    }
-
-    /// One `Dual` pass per input; `f(point)` is the value lane of the first pass.
-    fn jacobian_and_value<
-        F: VectorFn<NUM_VARS, NUM_FUNCS>,
-        const NUM_VARS: usize,
-        const NUM_FUNCS: usize,
-    >(
-        &self,
-        func: &F,
-        point: &[T; NUM_VARS],
-    ) -> Result<(Matrix<NUM_FUNCS, NUM_VARS, T>, [T; NUM_FUNCS]), DiffError> {
-        if NUM_FUNCS == 0 {
-            return Err(DiffError::EmptyFunctionSet);
-        }
-        if NUM_VARS == 0 {
-            return Ok((Matrix::zeros(), func.eval(point)));
-        }
-        let mut jacobian = Matrix::<NUM_FUNCS, NUM_VARS, T>::zeros();
-        let mut value = [T::ZERO; NUM_FUNCS];
-        for column in 0..NUM_VARS {
-            let mut seed: [Dual<T>; NUM_VARS] =
-                core::array::from_fn(|index| Dual::constant(point[index]));
-            seed[column] = Dual::variable(point[column]);
-            let outputs = func.eval(&seed);
-            for (row, output) in outputs.iter().enumerate() {
-                jacobian[(row, column)] = output.deriv;
-                if column == 0 {
-                    value[row] = output.value;
-                }
-            }
-        }
-        Ok((jacobian, value))
     }
 }

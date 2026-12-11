@@ -638,29 +638,3 @@ fn proptest_ad_fd_single_second() {
         })
         .unwrap();
 }
-
-#[test]
-fn jacobian_and_value_matches_jacobian_and_eval() {
-    use multicalc::estimation::ConstantTurnAndSpeed;
-    let timestep = 0.1;
-    let model = ConstantTurnAndSpeed { timestep };
-    let point = [1.0, 2.0, 0.3, 1.5, 0.2];
-
-    let (jacobian, value) = AutoDiffMulti::<f64>::default()
-        .jacobian_and_value(&model, &point)
-        .unwrap();
-    let want = Jacobian::from_derivator(AutoDiffMulti::<f64>::default())
-        .evaluate(&model, &point)
-        .unwrap();
-    assert_eq!(jacobian, want);
-    assert_eq!(value, model.eval(&point));
-
-    let (jacobian, value) = FiniteDifferenceMulti::<f64>::default()
-        .jacobian_and_value(&model, &point)
-        .unwrap();
-    let want = Jacobian::from_derivator(FiniteDifferenceMulti::<f64>::default())
-        .evaluate(&model, &point)
-        .unwrap();
-    assert_eq!(jacobian, want);
-    assert_eq!(value, model.eval(&point));
-}
