@@ -15,7 +15,7 @@ use crate::cycles;
 use crate::robotics_fixtures;
 
 /// The base weld, seven revolute joints, the hand weld and two prismatic fingers.
-const FRANKA_SLOTS: usize = 11;
+pub(super) const FRANKA_SLOTS: usize = 11;
 
 /// The gains and the tick of the `3d_arm_torque` showcase.
 const NATURAL_FREQUENCY: f32 = 20.0;
@@ -25,7 +25,7 @@ const TICK: f32 = 1e-3;
 
 /// The fixture model in `T`. With `friction` off, damping and friction loss are zero: the model
 /// of Pinocchio's `rnea`, `crba` and `aba`.
-fn franka_body<T: Numeric>(
+pub(super) fn franka_body<T: Numeric>(
     friction: bool,
 ) -> Option<ArticulatedBody<FRANKA_SLOTS, FRANKA_SLOTS, T>> {
     let vector3 = |row: [f64; 3]| Vector::new(row.map(T::from_f64));
@@ -91,7 +91,7 @@ fn franka_body<T: Numeric>(
 }
 
 /// One state row of the fixture in `T`.
-fn franka_row<T: Numeric>(row: [f64; FRANKA_SLOTS]) -> Vector<FRANKA_SLOTS, T> {
+pub(super) fn franka_row<T: Numeric>(row: [f64; FRANKA_SLOTS]) -> Vector<FRANKA_SLOTS, T> {
     Vector::new(row.map(T::from_f64))
 }
 

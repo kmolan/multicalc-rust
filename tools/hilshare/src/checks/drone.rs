@@ -14,7 +14,7 @@ use crate::cycles;
 
 /// The X2 of `third_party/menagerie/skydio_x2/x2.xml`: mass, inertia, rotors.
 const MASS: f32 = 1.325;
-const GRAVITY: f32 = 9.81;
+pub(super) const GRAVITY: f32 = 9.81;
 /// `m·g/4`.
 const HOVER_THRUST: f32 = MASS * GRAVITY / 4.0;
 const INERTIA: [[f32; 3]; 3] = [
@@ -44,9 +44,9 @@ const RATE_GAIN: f32 = 1.2;
 /// The position LQR step of `3d_drone_flight`, and its cost.
 const POSITION_STEP: f32 = 0.01;
 const POSITION_COST: [f32; 6] = [49.0, 49.0, 49.0, 11.0, 11.0, 11.0];
-const TICK: f32 = 1e-3;
+pub(super) const TICK: f32 = 1e-3;
 /// The hover point.
-const HOLD: [f32; 3] = [0.0, 0.0, 1.0];
+pub(super) const HOLD: [f32; 3] = [0.0, 0.0, 1.0];
 /// `128·ε_f32`, the bound of an `f32` identity.
 const IDENTITY_F32: f64 = 128.0 * f32::EPSILON as f64;
 
@@ -81,7 +81,7 @@ fn hover_holds(commands: RotorCommands<4, f32>, torque: Vector3D<f32>) -> bool {
 }
 
 /// A tracker in the room: the nominal position.
-struct RoomTracker;
+pub(super) struct RoomTracker;
 
 impl NominalStateFn<3> for RoomTracker {
     fn eval<S: Numeric>(&self, state: &NominalState<S>) -> [S; 3] {

@@ -30,12 +30,17 @@ use crate::cycles;
 #[cfg(feature = "arm")]
 use crate::fixtures;
 
-#[cfg(feature = "arm")]
+#[cfg(any(feature = "arm", feature = "profile"))]
+#[cfg_attr(feature = "profile", allow(dead_code))]
 mod arm;
-#[cfg(feature = "drone")]
+#[cfg(any(feature = "drone", feature = "profile"))]
+#[cfg_attr(feature = "profile", allow(dead_code))]
 mod drone;
-#[cfg(feature = "mobile_and_policy")]
+#[cfg(any(feature = "mobile_and_policy", feature = "profile"))]
+#[cfg_attr(feature = "profile", allow(dead_code))]
 mod mobile_and_policy;
+#[cfg(feature = "profile")]
+mod profile;
 
 /// Whether the answer agreed, the cycles it took, and the headline scalar.
 pub struct CheckOutcome {
@@ -281,6 +286,24 @@ pub const CHECKS: &[Check] = &[
             nucleo_h753zi: 142,
         },
     ),
+];
+
+/// No limit: the profile app reports figures and judges answers only.
+#[cfg(feature = "profile")]
+const UNBUDGETED: Budget = Budget {
+    nucleo_f411re: u32::MAX,
+    raspberry_pi_pico_2: u32::MAX,
+    xiao_esp32c3: u32::MAX,
+    nrf52840_dk: u32::MAX,
+    nucleo_h753zi: u32::MAX,
+};
+
+/// The checks of the profile app: split and difference checks of the budgeted checks. Each
+/// figure feeds a choice of optimization, not a budget.
+#[cfg(feature = "profile")]
+pub const CHECKS: &[Check] = &[
+    (cycle_counter_sanity, UNBUDGETED),
+    (cycle_counter_overhead, UNBUDGETED),
 ];
 
 /// `cycle_counter_overhead`'s place in [`CHECKS`].
