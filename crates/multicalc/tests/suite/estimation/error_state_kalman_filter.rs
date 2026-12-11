@@ -1287,3 +1287,28 @@ fn joseph_update_matches_dense_form() {
         }
     }
 }
+
+#[test]
+fn turn_transfer_is_transpose_of_step_rotation() {
+    use multicalc_testkit::tol::{Tol, assert_scalar_close};
+    let step = 0.01;
+    for rotation_vector in [
+        Vector::new([0.3, -0.2, 0.5]) * step,
+        Vector::new([1e-6, 0.0, 0.0]),
+    ] {
+        let backward = SO3::exp(-rotation_vector).to_matrix();
+        let forward_transpose = SO3::exp(rotation_vector).to_matrix().transpose();
+        for row in 0..3 {
+            for column in 0..3 {
+                assert_scalar_close(
+                    backward[(row, column)],
+                    forward_transpose[(row, column)],
+                    Tol {
+                        abs: 1e-16,
+                        rel: 0.0,
+                    },
+                );
+            }
+        }
+    }
+}
