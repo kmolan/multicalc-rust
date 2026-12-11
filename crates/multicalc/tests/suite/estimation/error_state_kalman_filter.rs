@@ -11,6 +11,7 @@ use multicalc::numerical_derivative::Jacobian;
 use multicalc::random::{Pcg32, RandomSource};
 use multicalc::scalar::{Numeric, VectorFn};
 use multicalc::spatial::SO3;
+use multicalc_testkit::tol::assert_matrix_close;
 
 const GRAVITY_STRENGTH: f64 = 9.81;
 
@@ -1149,9 +1150,21 @@ fn tilted_state() -> NominalState<f64> {
     )
 }
 
+/// The dense reset `G`: `I` with `I − ½[δθ]×` at (6, 6).
+fn dense_reset(error: Vector<15, f64>) -> Matrix<15, 15, f64> {
+    let rotation_error = Vector::new([error[6], error[7], error[8]]);
+    let rotation_block = Matrix3D::identity() - SO3::hat(rotation_error).scale(0.5);
+    let mut reset = Matrix::<15, 15, f64>::identity();
+    for row in 0..3 {
+        for column in 0..3 {
+            reset[(6 + row, 6 + column)] = rotation_block[(row, column)];
+        }
+    }
+    reset
+}
+
 #[test]
 fn predict_matches_dense_transition_product() {
-    use multicalc_testkit::tol::{Tol, assert_scalar_close};
     let noise = realistic_imu_noise();
     let mut filter = ErrorStateKalmanFilter::<3, f64>::new(
         tilted_state(),
@@ -1176,29 +1189,15 @@ fn predict_matches_dense_transition_product() {
         expected[(12 + offset, 12 + offset)] +=
             noise.accelerometer_bias_random_walk * noise.accelerometer_bias_random_walk * timestep;
     }
-    let expected = expected.symmetrized();
 
     filter
         .predict(gyroscope_reading, accelerometer_reading, timestep)
         .unwrap();
-    let got = filter.covariance();
-    for row in 0..15 {
-        for column in 0..15 {
-            assert_scalar_close(
-                got[(row, column)],
-                expected[(row, column)],
-                Tol {
-                    abs: 1e-14,
-                    rel: 1e-12,
-                },
-            );
-        }
-    }
+    assert_matrix_close(filter.covariance(), expected.symmetrized(), 1e-13);
 }
 
 #[test]
 fn reset_matches_dense_product() {
-    use multicalc_testkit::tol::{Tol, assert_scalar_close};
     let mut filter = ErrorStateKalmanFilter::<3, f64>::new(
         tilted_state(),
         banded_covariance(),
@@ -1209,37 +1208,16 @@ fn reset_matches_dense_product() {
         let sign = if index % 2 == 0 { 1.0 } else { -1.0 };
         0.01 * (index as f64 + 1.0) * sign
     });
-    let rotation_error = Vector::new([error[6], error[7], error[8]]);
-    let mut reset = Matrix::<15, 15, f64>::identity();
-    let rotation_block = Matrix3D::identity() - SO3::hat(rotation_error).scale(0.5);
-    for row in 0..3 {
-        for column in 0..3 {
-            reset[(6 + row, 6 + column)] = rotation_block[(row, column)];
-        }
-    }
+    let reset = dense_reset(error);
     let expected = reset * banded_covariance() * reset.transpose();
 
     filter.inject_error_and_reset(error);
-    let got = filter.covariance();
-    for row in 0..15 {
-        for column in 0..15 {
-            assert_scalar_close(
-                got[(row, column)],
-                expected[(row, column)],
-                Tol {
-                    abs: 1e-15,
-                    rel: 1e-13,
-                },
-            );
-        }
-    }
+    assert_matrix_close(filter.covariance(), expected, 1e-14);
 }
 
 #[test]
 fn joseph_update_matches_dense_form() {
-    use multicalc_testkit::tol::{Tol, assert_scalar_close};
-    let measurement_spread = 0.25;
-    let measurement_noise = Matrix::<3, 3, f64>::from_diagonal([measurement_spread; 3]);
+    let measurement_noise = Matrix::<3, 3, f64>::from_diagonal([0.25; 3]);
     let mut filter = ErrorStateKalmanFilter::<3, f64>::new(
         tilted_state(),
         banded_covariance(),
@@ -1261,54 +1239,9 @@ fn joseph_update_matches_dense_form() {
     let transfer = Matrix::<15, 15, f64>::identity() - gain * jacobian;
     let joseph =
         transfer * covariance * transfer.transpose() + gain * measurement_noise * gain.transpose();
-    let error = gain * (measurement - tilted_state().position());
-    let rotation_error = Vector::new([error[6], error[7], error[8]]);
-    let rotation_block = Matrix3D::identity() - SO3::hat(rotation_error).scale(0.5);
-    let mut reset = Matrix::<15, 15, f64>::identity();
-    for row in 0..3 {
-        for column in 0..3 {
-            reset[(6 + row, 6 + column)] = rotation_block[(row, column)];
-        }
-    }
+    let reset = dense_reset(gain * (measurement - tilted_state().position()));
     let expected = (reset * joseph * reset.transpose()).symmetrized();
 
     filter.update(&RoomTracker, measurement).unwrap();
-    let got = filter.covariance();
-    for row in 0..15 {
-        for column in 0..15 {
-            assert_scalar_close(
-                got[(row, column)],
-                expected[(row, column)],
-                Tol {
-                    abs: 1e-14,
-                    rel: 1e-11,
-                },
-            );
-        }
-    }
-}
-
-#[test]
-fn turn_transfer_is_transpose_of_step_rotation() {
-    use multicalc_testkit::tol::{Tol, assert_scalar_close};
-    let step = 0.01;
-    for rotation_vector in [
-        Vector::new([0.3, -0.2, 0.5]) * step,
-        Vector::new([1e-6, 0.0, 0.0]),
-    ] {
-        let backward = SO3::exp(-rotation_vector).to_matrix();
-        let forward_transpose = SO3::exp(rotation_vector).to_matrix().transpose();
-        for row in 0..3 {
-            for column in 0..3 {
-                assert_scalar_close(
-                    backward[(row, column)],
-                    forward_transpose[(row, column)],
-                    Tol {
-                        abs: 1e-16,
-                        rel: 0.0,
-                    },
-                );
-            }
-        }
-    }
+    assert_matrix_close(filter.covariance(), expected, 2e-12);
 }

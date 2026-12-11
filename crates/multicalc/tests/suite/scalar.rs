@@ -2024,6 +2024,9 @@ fn sin_cos_matches_sin_and_cos() {
 mod f32_sine_cosine {
     use multicalc::scalar::Numeric;
 
+    /// `|x|` above which `f32` `sin`/`cos` fall back to `libm`.
+    const LIMIT: f32 = 4.0;
+
     /// The distance in ulp between two finite `f32`, with `−0 = +0`.
     fn ulp_distance(left: f32, right: f32) -> u64 {
         let ordered = |value: f32| {
@@ -2055,9 +2058,8 @@ mod f32_sine_cosine {
     #[test]
     fn within_two_ulp_sampled() {
         const STRIDE: usize = 4099;
-        let limit = 4.0_f32;
         let mut inputs = Vec::new();
-        for bits in (0..=16384.0_f32.to_bits()).step_by(STRIDE) {
+        for bits in (0..=LIMIT.to_bits()).step_by(STRIDE) {
             let value = f32::from_bits(bits);
             inputs.extend([value, -value]);
         }
@@ -2067,8 +2069,8 @@ mod f32_sine_cosine {
             -0.0,
             f32::MIN_POSITIVE,
             f32::from_bits(1),
-            limit,
-            f32::from_bits(limit.to_bits() + 1),
+            LIMIT,
+            f32::from_bits(LIMIT.to_bits() + 1),
         ]);
         for edge in [quarter_pi, -quarter_pi] {
             inputs.extend([
@@ -2077,7 +2079,7 @@ mod f32_sine_cosine {
                 f32::from_bits(edge.to_bits() + 1),
             ]);
         }
-        let last_multiple = (f64::from(limit) * 2.0 / core::f64::consts::PI).round() as u32;
+        let last_multiple = (f64::from(LIMIT) * 2.0 / core::f64::consts::PI).round() as u32;
         for multiple in 1..=last_multiple {
             let nearest = (f64::from(multiple) * core::f64::consts::FRAC_PI_2) as f32;
             inputs.extend([
@@ -2096,10 +2098,10 @@ mod f32_sine_cosine {
     }
 
     #[test]
-    #[ignore = "sweeps 1.2e9 inputs; run in release"]
+    #[ignore = "sweeps 1.1e9 inputs; run in release"]
     fn within_two_ulp_exhaustive() {
         let mut worst = (0, 0.0_f32);
-        for bits in 0..=16384.0_f32.to_bits() {
+        for bits in 0..=LIMIT.to_bits() {
             let input = f32::from_bits(bits);
             let error = check(input);
             if error > worst.0 {

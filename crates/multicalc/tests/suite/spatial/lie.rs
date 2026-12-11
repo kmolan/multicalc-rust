@@ -154,6 +154,20 @@ fn so3_exp_log_roundtrip() {
 }
 
 #[test]
+fn so3_exp_of_negation_is_transpose() {
+    for rotation_vector in [
+        Vector::new([0.003, -0.002, 0.005]),
+        Vector::new([1e-6, 0.0, 0.0]),
+    ] {
+        assert_entries_close(
+            SO3::exp(-rotation_vector).to_matrix(),
+            SO3::exp(rotation_vector).to_matrix().transpose(),
+            1e-16,
+        );
+    }
+}
+
+#[test]
 fn so3_adjoint_identity() {
     let mut rng = StdRng::seed_from_u64(3);
     for _ in 0..200 {
