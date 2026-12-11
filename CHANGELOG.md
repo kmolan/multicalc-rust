@@ -34,6 +34,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Hessian as a `Vec<Vec<_>>`, so a large result does not live on the stack. @Thiago316316 (#219)
 - `MahonyFilter::proportional_gain` and `integral_gain`, and `MadgwickFilter::correction_gain` and
   `bias_gain`, read back the gains set by the `with_*` builders (#379).
+- `Numeric::sin_cos` gives you `(sin, cos)` in one call. On `f32` and `Dual<f32>` both come out
+  of one range reduction, so a rotation from an angle costs one trig call instead of two.
+
+### Changed
+
+- `f32` `sin` and `cos` don't go through `libm` anymore. They use a Cody–Waite reduction and the
+  Cephes polynomials, all in `f32`, and stay within 2 ulp up to |x| = 4 (I swept every `f32` in
+  that range). Bigger inputs still fall back to `libm`. `libm`'s `sinf` works in soft `f64`, which
+  was the biggest single cost of the trig-heavy ticks on a Cortex-M4F.
+- Faster on silicon. On the Nucleo-F411RE: mobile-robot tick 895 µs → 94 µs; Skydio X2 control
+  tick 1.86 ms → 0.79 ms; Franka control tick 0.70 ms → 0.45 ms; `f32` MLP policy 0.53 ms →
+  0.42 ms; 101 PID updates 3.03 ms → 2.67 ms; CRBA 11.49 ms → 10.12 ms; the `Dual` RNEA column
+  30.79 ms → 27.60 ms. The Nucleo-H753ZI apps now build for the Cortex-M7, so `f64` runs on its
+  double-precision FPU there (RNEA 2.07 ms → 0.11 ms).
+- A few results can move in the last bit or two: `Pid`, RNEA, CRBA, ABA, the ESKF and EKF
+  covariance updates and IK now use cheaper forms that are equal in exact arithmetic.
 
 ### Fixed
 

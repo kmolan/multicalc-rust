@@ -79,6 +79,12 @@ const CHECKS: &[(&str, &str, &str, &str)] = &[
     ),
     (
         "arm",
+        "franka_inverse_kinematics",
+        "Franka Panda inverse kinematics: pose → `q`, damped least squares",
+        "`f64`",
+    ),
+    (
+        "arm",
         "franka_inverse_dynamics_derivative",
         "Franka Panda exact `∂τ/∂q̈` column, one `Dual` RNEA pass",
         "`Dual<f64>`",
@@ -284,9 +290,10 @@ impl Measurements {
     #[must_use]
     fn render(&self, commit: &str, date: &str, run_count: usize) -> String {
         let mut body = format!(
-            "Commit `{commit}`, {date}, {run_count} runs. Rust 1.92, `opt-level = 3`. `f32` runs on the FPU\n\
-             of the four Arm boards; `f64` runs in software on each board, and the XIAO ESP32-C3 has no\n\
-             FPU. Each cell is the best and the worst time of seven repeats.\n\n\
+            "Commit `{commit}`, {date}, {run_count} runs. Rust 1.92, `opt-level = 3`. `f32` runs on the\n\
+             FPU of the four Arm boards. `f64` runs on the FPU only on the Nucleo-H753ZI, whose Cortex-M7\n\
+             has a double-precision one; everywhere else it's software, and the XIAO ESP32-C3 has no FPU\n\
+             at all. Each cell is the best and the worst time of seven repeats.\n\n\
              | Board | Core | Clock |\n|---|---|---:|\n"
         );
         for (suffix, name, core) in BOARDS {

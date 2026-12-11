@@ -465,15 +465,15 @@ fn joint_step<const MAX_CONFIG: usize, T: Numeric>(
     let entries = jacobian.matrix();
     let weighted_transpose = jacobian.weighted_transpose(joint_weights)?;
 
-    // Going through the Gram matrix keeps the decomposition a fixed 6×6 whatever MAX_CONFIG is:
-    // `svd` needs rows ≥ cols, which any redundant arm's wide J violates. Also correct for an
-    // under-actuated chain, and cheap enough for a servo rate.
-    let base = entries * weighted_transpose;
+    // The Gram matrix `J·W⁻¹·Jᵀ` keeps the decomposition a fixed 6×6 whatever MAX_CONFIG is, and it
+    // is symmetric, so one eigendecomposition gives both σ_min and the damped solve.
+    let base = (entries * weighted_transpose).symmetrized();
+    let decomposition = base.symmetric_eigendecomposition()?;
+    let eigenvalues = decomposition.eigenvalues();
+    let eigenvectors = decomposition.eigenvectors();
 
-    // σ(J W⁻¹ Jᵀ) = σ(J)² up to the weighting; values come back descending, so index 5 is σ_min.
-    let smallest = base
-        .svd()?
-        .singular_values()
+    // Eigenvalues come largest first, so index 5 is λ_min, and σ_min = √max(λ_min, 0).
+    let smallest = eigenvalues
         .get(5)
         .copied()
         .unwrap_or(T::ZERO)
@@ -486,16 +486,44 @@ fn joint_step<const MAX_CONFIG: usize, T: Numeric>(
         maximum_damping * maximum_damping * (T::ONE - ratio * ratio)
     };
 
-    let damped = base + Matrix::<6, 6, T>::identity().scale(damping_squared);
-    let damped_svd = damped.svd()?;
-
-    // One decomposition serves both terms, and the null-space projector is applied rather than
-    // formed, so nothing MAX_CONFIG × MAX_CONFIG is ever allocated.
-    let task_step = weighted_transpose * damped_svd.solve(task_error);
-    let projected = weighted_transpose * damped_svd.solve(entries * secondary_bias);
+    // base + λ²·I = V·diag(λᵢ + λ²)·Vᵀ, so one decomposition serves the damped solve. The
+    // null-space projector is applied rather than formed, so nothing MAX_CONFIG × MAX_CONFIG is
+    // ever allocated.
+    let task_step =
+        weighted_transpose * damped_solve(&eigenvalues, &eigenvectors, damping_squared, task_error);
+    let projected = weighted_transpose
+        * damped_solve(
+            &eigenvalues,
+            &eigenvectors,
+            damping_squared,
+            entries * secondary_bias,
+        );
     let null_step = secondary_bias - projected;
 
     Ok(task_step + null_step)
+}
+
+/// `(B + λ²·I)⁺·b` from `B = V·diag(λ)·Vᵀ`. Drops each `λᵢ + λ²` at or below
+/// `6·ε·(λ₀ + λ²)`, the cutoff of `Svd::solve`.
+fn damped_solve<T: Numeric>(
+    eigenvalues: &Vector<6, T>,
+    eigenvectors: &Matrix<6, 6, T>,
+    damping_squared: T,
+    right_hand_side: Vector<6, T>,
+) -> Vector<6, T> {
+    let largest = eigenvalues.get(0).copied().unwrap_or(T::ZERO) + damping_squared;
+    let cutoff = T::from_usize(6) * T::EPSILON * largest;
+    let mut coefficients = Vector::<6, T>::zeros();
+    for index in 0..6 {
+        let denominator = eigenvalues.get(index).copied().unwrap_or(T::ZERO) + damping_squared;
+        if denominator > cutoff {
+            let direction = Vector::<6, T>::from_fn(|row| eigenvectors[(row, index)]);
+            if let Some(slot) = coefficients.get_mut(index) {
+                *slot = direction.dot(right_hand_side) / denominator;
+            }
+        }
+    }
+    *eigenvectors * coefficients
 }
 
 /// The secondary objective's desired joint-space velocity, before null-space projection. Zero at

@@ -63,7 +63,7 @@ pub const CHECKS: &[Check] = &[
         cycle_counter_sanity,
         Budget {
             nucleo_f411re: 347,
-            raspberry_pi_pico_2: 317,
+            raspberry_pi_pico_2: 335,
             xiao_esp32c3: 284,
             nrf52840_dk: 543,
             nucleo_h753zi: 31,
@@ -83,27 +83,27 @@ pub const CHECKS: &[Check] = &[
         vector_dot,
         Budget {
             nucleo_f411re: 19,
-            raspberry_pi_pico_2: 46,
+            raspberry_pi_pico_2: 36,
             xiao_esp32c3: 8,
             nrf52840_dk: 32,
-            nucleo_h753zi: 4,
+            nucleo_h753zi: 1,
         },
     ),
     (
         svd_singular_values,
         Budget {
-            nucleo_f411re: 1256,
-            raspberry_pi_pico_2: 1299,
-            xiao_esp32c3: 808,
-            nrf52840_dk: 2120,
-            nucleo_h753zi: 219,
+            nucleo_f411re: 1252,
+            raspberry_pi_pico_2: 1244,
+            xiao_esp32c3: 869,
+            nrf52840_dk: 2096,
+            nucleo_h753zi: 26,
         },
     ),
     (
         autodiff_derivative,
         Budget {
             nucleo_f411re: 2,
-            raspberry_pi_pico_2: 15,
+            raspberry_pi_pico_2: 7,
             xiao_esp32c3: 4,
             nrf52840_dk: 5,
             nucleo_h753zi: 1,
@@ -112,72 +112,82 @@ pub const CHECKS: &[Check] = &[
     (
         pid_step,
         Budget {
-            nucleo_f411re: 3329,
-            raspberry_pi_pico_2: 2521,
-            xiao_esp32c3: 1773,
-            nrf52840_dk: 5466,
-            nucleo_h753zi: 563,
+            nucleo_f411re: 2937,
+            raspberry_pi_pico_2: 2207,
+            xiao_esp32c3: 1527,
+            nrf52840_dk: 4658,
+            nucleo_h753zi: 20,
         },
     ),
     (
         error_path_returns_err,
         Budget {
             nucleo_f411re: 29,
-            raspberry_pi_pico_2: 61,
-            xiao_esp32c3: 15,
-            nrf52840_dk: 49,
-            nucleo_h753zi: 6,
+            raspberry_pi_pico_2: 76,
+            xiao_esp32c3: 24,
+            nrf52840_dk: 51,
+            nucleo_h753zi: 2,
         },
     ),
     (
         arm::franka_inverse_dynamics,
         Budget {
-            nucleo_f411re: 13409,
-            raspberry_pi_pico_2: 13653,
-            xiao_esp32c3: 8028,
-            nrf52840_dk: 21574,
-            nucleo_h753zi: 2275,
+            nucleo_f411re: 12425,
+            raspberry_pi_pico_2: 13185,
+            xiao_esp32c3: 7568,
+            nrf52840_dk: 19968,
+            nucleo_h753zi: 127,
         },
     ),
     (
         arm::franka_mass_matrix,
         Budget {
-            nucleo_f411re: 12635,
-            raspberry_pi_pico_2: 12658,
-            xiao_esp32c3: 7427,
-            nrf52840_dk: 20315,
-            nucleo_h753zi: 2128,
+            nucleo_f411re: 11132,
+            raspberry_pi_pico_2: 10134,
+            xiao_esp32c3: 6665,
+            nrf52840_dk: 17874,
+            nucleo_h753zi: 122,
         },
     ),
     (
         arm::franka_forward_dynamics,
         Budget {
-            nucleo_f411re: 17599,
-            raspberry_pi_pico_2: 18951,
-            xiao_esp32c3: 11506,
-            nrf52840_dk: 28669,
-            nucleo_h753zi: 3006,
+            nucleo_f411re: 16091,
+            raspberry_pi_pico_2: 18907,
+            xiao_esp32c3: 10703,
+            nrf52840_dk: 26202,
+            nucleo_h753zi: 194,
         },
     ),
     (
         arm::arm_control_tick_f32,
         Budget {
-            nucleo_f411re: 772,
-            raspberry_pi_pico_2: 1371,
-            xiao_esp32c3: 7611,
-            nrf52840_dk: 1294,
-            nucleo_h753zi: 125,
+            nucleo_f411re: 493,
+            raspberry_pi_pico_2: 1077,
+            xiao_esp32c3: 7117,
+            nrf52840_dk: 793,
+            nucleo_h753zi: 72,
+        },
+    ),
+    (
+        arm::franka_inverse_kinematics,
+        Budget {
+            nucleo_f411re: 74130,
+            raspberry_pi_pico_2: 76676,
+            xiao_esp32c3: 48086,
+            nrf52840_dk: 121029,
+            nucleo_h753zi: 1101,
         },
     ),
     // Last: a stack fault here leaves the other lines printed.
     (
         arm::franka_inverse_dynamics_derivative,
         Budget {
-            nucleo_f411re: 33866,
-            raspberry_pi_pico_2: 36854,
-            xiao_esp32c3: 21012,
-            nrf52840_dk: 53733,
-            nucleo_h753zi: 5641,
+            nucleo_f411re: 30364,
+            raspberry_pi_pico_2: 29860,
+            xiao_esp32c3: 17376,
+            nrf52840_dk: 48054,
+            nucleo_h753zi: 332,
         },
     ),
 ];
@@ -189,7 +199,7 @@ pub const CHECKS: &[Check] = &[
         cycle_counter_sanity,
         Budget {
             nucleo_f411re: 347,
-            raspberry_pi_pico_2: 315,
+            raspberry_pi_pico_2: 335,
             xiao_esp32c3: 284,
             nrf52840_dk: 543,
             nucleo_h753zi: 31,
@@ -208,21 +218,21 @@ pub const CHECKS: &[Check] = &[
     (
         drone::drone_control_tick_f32,
         Budget {
-            nucleo_f411re: 2049,
-            raspberry_pi_pico_2: 3361,
-            xiao_esp32c3: 19471,
-            nrf52840_dk: 3211,
-            nucleo_h753zi: 347,
+            nucleo_f411re: 874,
+            raspberry_pi_pico_2: 2569,
+            xiao_esp32c3: 6256,
+            nrf52840_dk: 1373,
+            nucleo_h753zi: 138,
         },
     ),
     (
         drone::attitude_and_mixer_f32,
         Budget {
             nucleo_f411re: 18,
-            raspberry_pi_pico_2: 110,
-            xiao_esp32c3: 316,
+            raspberry_pi_pico_2: 78,
+            xiao_esp32c3: 309,
             nrf52840_dk: 31,
-            nucleo_h753zi: 6,
+            nucleo_h753zi: 5,
         },
     ),
 ];
@@ -235,7 +245,7 @@ pub const CHECKS: &[Check] = &[
         cycle_counter_sanity,
         Budget {
             nucleo_f411re: 347,
-            raspberry_pi_pico_2: 315,
+            raspberry_pi_pico_2: 335,
             xiao_esp32c3: 284,
             nrf52840_dk: 543,
             nucleo_h753zi: 31,
@@ -254,31 +264,31 @@ pub const CHECKS: &[Check] = &[
     (
         mobile_and_policy::mobile_robot_tick_f32,
         Budget {
-            nucleo_f411re: 985,
-            raspberry_pi_pico_2: 1113,
-            xiao_esp32c3: 2102,
-            nrf52840_dk: 1639,
-            nucleo_h753zi: 171,
+            nucleo_f411re: 104,
+            raspberry_pi_pico_2: 377,
+            xiao_esp32c3: 1579,
+            nrf52840_dk: 185,
+            nucleo_h753zi: 20,
         },
     ),
     (
         mobile_and_policy::mlp_policy_forward,
         Budget {
-            nucleo_f411re: 18105,
-            raspberry_pi_pico_2: 22959,
-            xiao_esp32c3: 11705,
-            nrf52840_dk: 29348,
-            nucleo_h753zi: 3203,
+            nucleo_f411re: 17828,
+            raspberry_pi_pico_2: 22157,
+            xiao_esp32c3: 11525,
+            nrf52840_dk: 28085,
+            nucleo_h753zi: 241,
         },
     ),
     (
         mobile_and_policy::mlp_policy_forward_f32,
         Budget {
-            nucleo_f411re: 585,
-            raspberry_pi_pico_2: 2524,
-            xiao_esp32c3: 6635,
-            nrf52840_dk: 940,
-            nucleo_h753zi: 142,
+            nucleo_f411re: 467,
+            raspberry_pi_pico_2: 4058,
+            xiao_esp32c3: 6577,
+            nrf52840_dk: 960,
+            nucleo_h753zi: 81,
         },
     ),
 ];
@@ -288,13 +298,12 @@ pub const ROUND_TRIP_CHECK_INDEX: usize = 1;
 
 /// Sanity: the counter counts CPU cycles. `SPINS` iterations of a decrement and a taken
 /// branch cost from 1 to 16 cycles each, with the system-call round trip; a counter that is
-/// stopped or absent misses that band. The nRF52840-DK kernel leaves the NVMC instruction cache
-/// off, so each fetch waits for the flash: about 9.2 cycles. The value is the cycles of one
-/// iteration.
+/// stopped or absent misses that band. The nRF52840-DK kernel turns on the NVMC instruction
+/// cache. The value is the cycles of one iteration.
 ///
 /// The loop starts a 16-byte line, so the prefetch of one iteration stays in one line on each
-/// board. The Nucleo-F411RE kernel turns on the flash prefetch and the ART caches, and the Pico 2
-/// and the XIAO run from flash through a cache, so the warm runs read the loop from a cache.
+/// board. The kernels turn on the flash caches of the Nucleo boards and the nRF52840-DK, and the
+/// Pico 2 and the XIAO run from flash through a cache, so the warm runs read the loop from a cache.
 fn cycle_counter_sanity() -> CheckOutcome {
     const SPINS: u32 = 10_000;
     let mut remaining = SPINS;

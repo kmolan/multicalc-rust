@@ -50,8 +50,8 @@ use crate::scalar::{Numeric, VectorFn};
 /// pass per Jacobian column, each reading every output) plus two `STATE_DIMENSION`-cubed matrix
 /// products. `update` adds one more model evaluation for the prediction, `STATE_DIMENSION` for its
 /// Jacobian, one `MEASUREMENT_DIMENSION`-square Cholesky factorization, and
-/// O(`STATE_DIMENSION`²·`MEASUREMENT_DIMENSION`), with Joseph adding two `STATE_DIMENSION`-cubed
-/// products over Naive. The Jacobian passes run at `Dual<T>`, so they cost twice the scalar width.
+/// O(`STATE_DIMENSION`²·`MEASUREMENT_DIMENSION`), Joseph included. The Jacobian passes run at
+/// `Dual<T>`, so they cost twice the scalar width.
 ///
 /// # Examples
 /// ```
@@ -467,9 +467,9 @@ where
             .evaluate(measurement_model, self.state.as_array())?;
 
         self.innovation = residual;
+        let jacobian_covariance = measurement_model_jacobian * self.covariance;
         self.innovation_covariance =
-            measurement_model_jacobian * self.covariance * measurement_model_jacobian.transpose()
-                + self.measurement_noise;
+            jacobian_covariance * measurement_model_jacobian.transpose() + self.measurement_noise;
 
         if !self.innovation_covariance.is_finite() {
             return Err(EstimationError::NonFinite);
@@ -493,14 +493,17 @@ where
 
         self.state += kalman_gain * self.innovation;
 
-        let residual_transfer = Matrix::<STATE_DIMENSION, STATE_DIMENSION, T>::identity()
-            - kalman_gain * measurement_model_jacobian;
+        // A = P − K·(H·P) = (I − K·H)·P.
+        let reduced_covariance = self.covariance - kalman_gain * jacobian_covariance;
         self.covariance = match self.covariance_update {
+            // (I − K·H)·P·(I − K·H)ᵀ + K·R·Kᵀ = A − (A·Hᵀ)·Kᵀ + K·R·Kᵀ.
             CovarianceUpdate::Joseph => {
-                residual_transfer * self.covariance * residual_transfer.transpose()
+                reduced_covariance
+                    - (reduced_covariance * measurement_model_jacobian.transpose())
+                        * kalman_gain.transpose()
                     + kalman_gain * self.measurement_noise * kalman_gain.transpose()
             }
-            CovarianceUpdate::Naive => residual_transfer * self.covariance,
+            CovarianceUpdate::Naive => reduced_covariance,
         };
 
         Ok(())

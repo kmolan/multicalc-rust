@@ -282,11 +282,11 @@ impl<T: Numeric> Quaternion<T> {
         if axis_norm <= T::EPSILON {
             return Self::identity();
         }
-        let half = angle * T::HALF;
-        let scale = half.sin() / axis_norm;
+        let (sine, cosine) = (angle * T::HALF).sin_cos();
+        let scale = sine / axis_norm;
         let [x, y, z] = *axis.as_array();
         Quaternion {
-            w: half.cos(),
+            w: cosine,
             x: x * scale,
             y: y * scale,
             z: z * scale,
@@ -309,8 +309,8 @@ impl<T: Numeric> Quaternion<T> {
             )
         } else {
             let theta = theta_sq.sqrt();
-            let half = theta * T::HALF;
-            (half.cos(), half.sin() / theta)
+            let (sine, cosine) = (theta * T::HALF).sin_cos();
+            (cosine, sine / theta)
         };
         let [x, y, z] = *rotvec.as_array();
         Quaternion {
@@ -326,9 +326,9 @@ impl<T: Numeric> Quaternion<T> {
     #[inline]
     #[must_use]
     pub fn from_euler_zyx(roll: T, pitch: T, yaw: T) -> Self {
-        let (cos_roll, sin_roll) = ((roll * T::HALF).cos(), (roll * T::HALF).sin());
-        let (cos_pitch, sin_pitch) = ((pitch * T::HALF).cos(), (pitch * T::HALF).sin());
-        let (cos_yaw, sin_yaw) = ((yaw * T::HALF).cos(), (yaw * T::HALF).sin());
+        let (sin_roll, cos_roll) = (roll * T::HALF).sin_cos();
+        let (sin_pitch, cos_pitch) = (pitch * T::HALF).sin_cos();
+        let (sin_yaw, cos_yaw) = (yaw * T::HALF).sin_cos();
         Quaternion {
             w: cos_roll * cos_pitch * cos_yaw + sin_roll * sin_pitch * sin_yaw,
             x: sin_roll * cos_pitch * cos_yaw - cos_roll * sin_pitch * sin_yaw,

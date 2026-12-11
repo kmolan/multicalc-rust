@@ -4,7 +4,7 @@
 use crate::dynamics::DynamicsWorkspace;
 use crate::error::DynamicsError;
 use crate::kinematics::{Joint, JointKind, JointParent, KinematicTree, KinematicTreeState};
-use crate::linear_algebra::{Matrix, Vector, Vector3D};
+use crate::linear_algebra::{Matrix, Matrix3D, Vector, Vector3D};
 use crate::scalar::Numeric;
 use crate::spatial::{SpatialInertia, Twist, Wrench};
 
@@ -258,8 +258,11 @@ impl<const MAX_JOINTS: usize, const MAX_CONFIG: usize, T: Numeric>
 
         for index in 0..self.tree.len() {
             let pose = state.pose(index).ok_or(DynamicsError::StateShapeMismatch)?;
-            let subspace = motion_subspace(self.joint_at(index)?)
-                .map_or(Twist::zeros(), |local| pose.act_twist(local));
+            let rotation = pose.rotation().to_matrix();
+            let translation = pose.translation();
+            let subspace = motion_subspace(self.joint_at(index)?).map_or(Twist::zeros(), |local| {
+                world_twist(&rotation, translation, local)
+            });
             let parent_velocity = match self.parent_joint(index) {
                 Some(parent_index) => *velocities
                     .get(parent_index)
@@ -306,6 +309,8 @@ impl<const MAX_JOINTS: usize, const MAX_CONFIG: usize, T: Numeric>
 
         for index in 0..self.tree.len() {
             let pose = state.pose(index).ok_or(DynamicsError::StateShapeMismatch)?;
+            let rotation = pose.rotation().to_matrix();
+            let translation = pose.translation();
             let subspace = *subspaces
                 .get(index)
                 .ok_or(DynamicsError::StateShapeMismatch)?;
@@ -326,7 +331,7 @@ impl<const MAX_JOINTS: usize, const MAX_CONFIG: usize, T: Numeric>
                 + body_velocity.cross(subspace.scale(rate));
             let force = match self.inertia(index) {
                 Some(inertia) => {
-                    let world = pose.act_inertia(inertia);
+                    let world = world_inertia(&rotation, translation, inertia);
                     world.momentum(body_acceleration) + world.bias_wrench(body_velocity)
                 }
                 None => Wrench::zeros(),
@@ -542,14 +547,19 @@ impl<const MAX_JOINTS: usize, const MAX_CONFIG: usize, T: Numeric>
         let mut composites = [None; MAX_JOINTS];
         for index in 0..self.tree.len() {
             let pose = state.pose(index).ok_or(DynamicsError::StateShapeMismatch)?;
+            let rotation = pose.rotation().to_matrix();
+            let translation = pose.translation();
             *subspaces
                 .get_mut(index)
                 .ok_or(DynamicsError::StateShapeMismatch)? = motion_subspace(self.joint_at(index)?)
-                .map_or(Twist::zeros(), |local| pose.act_twist(local));
+                .map_or(Twist::zeros(), |local| {
+                    world_twist(&rotation, translation, local)
+                });
             *composites
                 .get_mut(index)
-                .ok_or(DynamicsError::StateShapeMismatch)? =
-                self.inertia(index).map(|inertia| pose.act_inertia(inertia));
+                .ok_or(DynamicsError::StateShapeMismatch)? = self
+                .inertia(index)
+                .map(|inertia| world_inertia(&rotation, translation, inertia));
         }
 
         let mut entries = Matrix::<MAX_CONFIG, MAX_CONFIG, T>::zeros();
@@ -713,8 +723,11 @@ impl<const MAX_JOINTS: usize, const MAX_CONFIG: usize, T: Numeric>
 
         for index in 0..self.tree.len() {
             let pose = state.pose(index).ok_or(DynamicsError::StateShapeMismatch)?;
-            let subspace = motion_subspace(self.joint_at(index)?)
-                .map_or(Twist::zeros(), |local| pose.act_twist(local));
+            let rotation = pose.rotation().to_matrix();
+            let translation = pose.translation();
+            let subspace = motion_subspace(self.joint_at(index)?).map_or(Twist::zeros(), |local| {
+                world_twist(&rotation, translation, local)
+            });
             let parent_velocity = match self.parent_joint(index) {
                 Some(parent_index) => *workspace
                     .velocities
@@ -724,7 +737,9 @@ impl<const MAX_JOINTS: usize, const MAX_CONFIG: usize, T: Numeric>
             };
             let rate = self.slot_reading(index, velocity)?;
             let body_velocity = parent_velocity + subspace.scale(rate);
-            let inertia = self.inertia(index).map(|inertia| pose.act_inertia(inertia));
+            let inertia = self
+                .inertia(index)
+                .map(|inertia| world_inertia(&rotation, translation, inertia));
 
             *workspace
                 .subspaces
@@ -1139,4 +1154,30 @@ impl<const MAX_JOINTS: usize, const MAX_CONFIG: usize, T: Numeric>
 
         Ok(energy)
     }
+}
+
+/// `pose.act_twist(local)` with `R` as a matrix: `ω' = R·ω`, `v' = R·v + t × ω'`.
+fn world_twist<T: Numeric>(
+    rotation: &Matrix3D<T>,
+    translation: Vector3D<T>,
+    local: Twist<T>,
+) -> Twist<T> {
+    let angular = *rotation * local.angular();
+    Twist::new(
+        *rotation * local.linear() + translation.cross(angular),
+        angular,
+    )
+}
+
+/// `pose.act_inertia(inertia)` with `R` as a matrix: `c' = R·c + t`, `I' = R·I·Rᵀ`.
+fn world_inertia<T: Numeric>(
+    rotation: &Matrix3D<T>,
+    translation: Vector3D<T>,
+    inertia: SpatialInertia<T>,
+) -> SpatialInertia<T> {
+    SpatialInertia::from_parts(
+        inertia.mass(),
+        *rotation * inertia.center_of_mass() + translation,
+        *rotation * inertia.rotational_inertia() * rotation.transpose(),
+    )
 }

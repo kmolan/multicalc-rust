@@ -4,9 +4,10 @@ Time of each check on five microcontrollers. Each run checks each answer against
 identity.
 
 <!-- BEGIN generated: silicon -->
-Commit `d5d9dfb`, 2026-12-05, 3 runs. Rust 1.92, `opt-level = 3`. `f32` runs on the FPU
-of the four Arm boards; `f64` runs in software on each board, and the XIAO ESP32-C3 has no
-FPU. Each cell is the best and the worst time of seven repeats.
+Commit `c3c4279`, 2026-12-11, 3 runs. Rust 1.92, `opt-level = 3`. `f32` runs on the
+FPU of the four Arm boards. `f64` runs on the FPU only on the Nucleo-H753ZI, whose Cortex-M7
+has a double-precision one; everywhere else it's software, and the XIAO ESP32-C3 has no FPU
+at all. Each cell is the best and the worst time of seven repeats.
 
 | Board | Core | Clock |
 |---|---|---:|
@@ -18,19 +19,20 @@ FPU. Each cell is the best and the worst time of seven repeats.
 
 | What it runs | Scalar | Nucleo-F411RE | Raspberry Pi Pico 2 | XIAO ESP32-C3 | nRF52840-DK | Nucleo-H753ZI |
 |---|---|---:|---:|---:|---:|---:|
-| Dot product, 4 elements | `f64` | 16.99 µs / 17.69 µs | 28.64 µs / 47.06 µs | 6.63 µs / 7.90 µs | 28.70 µs / 29.71 µs | 3.43 µs / 3.71 µs |
-| SVD, 3×3 | `f64` | 1.14 ms / 1.14 ms | 858.84 µs / 957.82 µs | 733.10 µs / 744.98 µs | 1.93 ms / 1.93 ms | 198.13 µs / 199.51 µs |
-| Forward-mode autodiff of `x³` | `f64` | 1.76 µs / 2.65 µs | 8.30 µs / 17.61 µs | 3.45 µs / 14.73 µs | 4.20 µs / 4.96 µs | 0.40 µs / 0.66 µs |
-| 101 PID updates with a first-order plant | `f64` | 3.03 ms / 3.03 ms | 1.68 ms / 1.70 ms | 1.61 ms / 1.61 ms | 4.97 ms / 4.97 ms | 511.37 µs / 511.72 µs |
-| Singular LU and indefinite Cholesky return `Err` | `f64` | 26.19 µs / 26.77 µs | 37.85 µs / 62.44 µs | 13.44 µs / 17.28 µs | 44.40 µs / 45.15 µs | 4.63 µs / 5.48 µs |
-| Franka Panda inverse dynamics (RNEA): `(q, q̇, q̈) → τ` | `f64` | 12.19 ms / 12.21 ms | 9.08 ms / 9.18 ms | 7.30 ms / 7.31 ms | 19.61 ms / 19.65 ms | 2.07 ms / 2.07 ms |
-| Franka Panda mass matrix (CRBA): `q → H(q)` | `f64` | 11.49 ms / 11.51 ms | 8.41 ms / 8.70 ms | 6.75 ms / 6.76 ms | 18.47 ms / 18.51 ms | 1.93 ms / 1.94 ms |
-| Franka Panda forward dynamics (ABA): `(q, q̇, τ) → q̈` | `f64` | 16.00 ms / 16.02 ms | 12.61 ms / 12.90 ms | 10.46 ms / 10.49 ms | 26.06 ms / 26.10 ms | 2.73 ms / 2.73 ms |
-| Franka Panda control tick: computed torque and momentum observer | `f32` | 700.95 µs / 701.36 µs | 902.02 µs / 940.08 µs | 6.92 ms / 6.93 ms | 1.18 ms / 1.18 ms | 112.85 µs / 114.03 µs |
-| Franka Panda exact `∂τ/∂q̈` column, one `Dual` RNEA pass | `Dual<f64>` | 30.79 ms / 30.81 ms | 24.51 ms / 24.98 ms | 19.10 ms / 19.59 ms | 48.85 ms / 48.89 ms | 5.13 ms / 5.14 ms |
-| Skydio X2 control tick: ESKF, LQR, thrust, attitude, mixer | `f32` | 1.86 ms / 1.86 ms | 2.24 ms / 2.26 ms | 17.70 ms / 17.88 ms | 2.92 ms / 2.92 ms | 314.83 µs / 315.95 µs |
-| Skydio X2 attitude control and mixer | `f32` | 16.05 µs / 16.62 µs | 66.88 µs / 117.32 µs | 284.76 µs / 295.75 µs | 27.70 µs / 30.50 µs | 4.68 µs / 5.25 µs |
-| Mobile-robot control tick: 5-state EKF and pure pursuit | `f32` | 895.40 µs / 896.48 µs | 744.02 µs / 762.20 µs | 1.91 ms / 1.93 ms | 1.49 ms / 1.49 ms | 155.18 µs / 156.19 µs |
-| MLP policy, 22→64→64→4 | `f64` | 16.46 ms / 16.46 ms | 15.28 ms / 15.49 ms | 10.64 ms / 10.65 ms | 26.68 ms / 26.72 ms | 2.91 ms / 2.92 ms |
-| MLP policy, 22→64→64→4 | `f32` | 531.66 µs / 532.58 µs | 1.66 ms / 1.71 ms | 6.03 ms / 6.04 ms | 854.43 µs / 855.75 µs | 127.84 µs / 133.52 µs |
+| Dot product, 4 elements | `f64` | 17.02 µs / 17.72 µs | 23.23 µs / 46.55 µs | 6.61 µs / 11.42 µs | 28.32 µs / 29.39 µs | 0.17 µs / 0.46 µs |
+| SVD, 3×3 | `f64` | 1.14 ms / 1.14 ms | 811.76 µs / 891.08 µs | 789.23 µs / 802.70 µs | 1.90 ms / 1.91 ms | 23.35 µs / 23.69 µs |
+| Forward-mode autodiff of `x³` | `f64` | 1.72 µs / 2.61 µs | 3.14 µs / 12.65 µs | 3.45 µs / 4.50 µs | 3.68 µs / 4.62 µs | 0.00 µs / 0.18 µs |
+| 101 PID updates with a first-order plant | `f64` | 2.67 ms / 2.67 ms | 1.47 ms / 1.49 ms | 1.39 ms / 1.39 ms | 4.23 ms / 4.24 ms | 17.57 µs / 17.81 µs |
+| Singular LU and indefinite Cholesky return `Err` | `f64` | 26.19 µs / 26.77 µs | 48.30 µs / 80.86 µs | 21.42 µs / 27.10 µs | 45.70 µs / 46.46 µs | 1.38 µs / 1.61 µs |
+| Franka Panda inverse dynamics (RNEA): `(q, q̇, q̈) → τ` | `f64` | 11.30 ms / 11.32 ms | 8.73 ms / 9.06 ms | 6.88 ms / 6.89 ms | 18.15 ms / 18.19 ms | 114.62 µs / 115.74 µs |
+| Franka Panda mass matrix (CRBA): `q → H(q)` | `f64` | 10.12 ms / 10.12 ms | 6.74 ms / 6.81 ms | 6.06 ms / 6.07 ms | 16.25 ms / 16.25 ms | 110.60 µs / 111.63 µs |
+| Franka Panda forward dynamics (ABA): `(q, q̇, τ) → q̈` | `f64` | 14.63 ms / 14.65 ms | 12.55 ms / 12.95 ms | 9.73 ms / 9.73 ms | 23.82 ms / 23.86 ms | 175.10 µs / 176.45 µs |
+| Franka Panda control tick: computed torque and momentum observer | `f32` | 448.04 µs / 448.64 µs | 706.85 µs / 754.84 µs | 6.47 ms / 6.48 ms | 720.81 µs / 721.46 µs | 64.67 µs / 65.76 µs |
+| Franka Panda inverse kinematics: pose → `q`, damped least squares | `f64` | 67.39 ms / 67.42 ms | 51.05 ms / 51.50 ms | 43.71 ms / 43.92 ms | 110.03 ms / 110.03 ms | 998.02 µs / 1.00 ms |
+| Franka Panda exact `∂τ/∂q̈` column, one `Dual` RNEA pass | `Dual<f64>` | 27.60 ms / 27.60 ms | 19.84 ms / 20.20 ms | 15.79 ms / 15.81 ms | 43.69 ms / 43.73 ms | 301.15 µs / 302.35 µs |
+| Skydio X2 control tick: ESKF, LQR, thrust, attitude, mixer | `f32` | 793.81 µs / 794.06 µs | 1.71 ms / 1.73 ms | 5.69 ms / 5.69 ms | 1.25 ms / 1.25 ms | 124.35 µs / 125.28 µs |
+| Skydio X2 attitude control and mixer | `f32` | 16.03 µs / 16.60 µs | 49.97 µs / 89.32 µs | 277.13 µs / 300.73 µs | 27.70 µs / 30.50 µs | 4.14 µs / 4.53 µs |
+| Mobile-robot control tick: 5-state EKF and pure pursuit | `f32` | 94.46 µs / 95.19 µs | 248.33 µs / 278.10 µs | 1.44 ms / 1.45 ms | 168.06 µs / 168.78 µs | 17.24 µs / 17.80 µs |
+| MLP policy, 22→64→64→4 | `f64` | 16.21 ms / 16.23 ms | 14.76 ms / 14.99 ms | 10.48 ms / 10.49 ms | 25.53 ms / 25.59 ms | 218.30 µs / 219.14 µs |
+| MLP policy, 22→64→64→4 | `f32` | 423.96 µs / 424.54 µs | 2.67 ms / 2.77 ms | 5.98 ms / 5.99 ms | 872.29 µs / 874.18 µs | 71.24 µs / 76.15 µs |
 <!-- END generated -->

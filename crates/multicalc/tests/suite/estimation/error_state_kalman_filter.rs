@@ -11,6 +11,7 @@ use multicalc::numerical_derivative::Jacobian;
 use multicalc::random::{Pcg32, RandomSource};
 use multicalc::scalar::{Numeric, VectorFn};
 use multicalc::spatial::SO3;
+use multicalc_testkit::tol::assert_matrix_close;
 
 const GRAVITY_STRENGTH: f64 = 9.81;
 
@@ -1126,4 +1127,121 @@ fn gate_rejects_unusable_thresholds() {
             .innovation_gate(),
         Some(THREE_DEGREE_GATE)
     );
+}
+
+// ---- structured covariance products -----------------------------------------
+
+/// `P[i][j] = 0.01·exp(−|i−j|) + 0.1·δᵢⱼ`: dense and positive definite.
+fn banded_covariance() -> Matrix<15, 15, f64> {
+    Matrix::from_fn(|row, column| {
+        let distance = (row as f64 - column as f64).abs();
+        0.01 * (-distance).exp() + if row == column { 0.1 } else { 0.0 }
+    })
+}
+
+/// A tilted, moving, biased state.
+fn tilted_state() -> NominalState<f64> {
+    NominalState::new(
+        Vector::new([0.5, -1.0, 2.0]),
+        Vector::new([0.3, 0.1, -0.2]),
+        SO3::exp(Vector::new([0.3, -0.2, 0.5])),
+        Vector::new([0.01, -0.02, 0.015]),
+        Vector::new([0.05, 0.02, -0.03]),
+    )
+}
+
+/// The dense reset `G`: `I` with `I − ½[δθ]×` at (6, 6).
+fn dense_reset(error: Vector<15, f64>) -> Matrix<15, 15, f64> {
+    let rotation_error = Vector::new([error[6], error[7], error[8]]);
+    let rotation_block = Matrix3D::identity() - SO3::hat(rotation_error).scale(0.5);
+    let mut reset = Matrix::<15, 15, f64>::identity();
+    for row in 0..3 {
+        for column in 0..3 {
+            reset[(6 + row, 6 + column)] = rotation_block[(row, column)];
+        }
+    }
+    reset
+}
+
+#[test]
+fn predict_matches_dense_transition_product() {
+    let noise = realistic_imu_noise();
+    let mut filter = ErrorStateKalmanFilter::<3, f64>::new(
+        tilted_state(),
+        banded_covariance(),
+        noise,
+        Matrix::from_diagonal([0.01; 3]),
+    );
+    let gyroscope_reading = Vector::new([0.4, -0.1, 0.2]);
+    let accelerometer_reading = Vector::new([0.3, 0.2, 9.6]);
+    let timestep = 0.01;
+
+    let transition =
+        filter.error_state_transition(gyroscope_reading, accelerometer_reading, timestep);
+    let mut expected = transition * banded_covariance() * transition.transpose();
+    let velocity_noise = noise.accelerometer_noise_density * timestep;
+    let rotation_noise = noise.gyroscope_noise_density * timestep;
+    for offset in 0..3 {
+        expected[(3 + offset, 3 + offset)] += velocity_noise * velocity_noise;
+        expected[(6 + offset, 6 + offset)] += rotation_noise * rotation_noise;
+        expected[(9 + offset, 9 + offset)] +=
+            noise.gyroscope_bias_random_walk * noise.gyroscope_bias_random_walk * timestep;
+        expected[(12 + offset, 12 + offset)] +=
+            noise.accelerometer_bias_random_walk * noise.accelerometer_bias_random_walk * timestep;
+    }
+
+    filter
+        .predict(gyroscope_reading, accelerometer_reading, timestep)
+        .unwrap();
+    assert_matrix_close(filter.covariance(), expected.symmetrized(), 1e-13);
+}
+
+#[test]
+fn reset_matches_dense_product() {
+    let mut filter = ErrorStateKalmanFilter::<3, f64>::new(
+        tilted_state(),
+        banded_covariance(),
+        realistic_imu_noise(),
+        Matrix::from_diagonal([0.01; 3]),
+    );
+    let error = Vector::<15, f64>::from_fn(|index| {
+        let sign = if index % 2 == 0 { 1.0 } else { -1.0 };
+        0.01 * (index as f64 + 1.0) * sign
+    });
+    let reset = dense_reset(error);
+    let expected = reset * banded_covariance() * reset.transpose();
+
+    filter.inject_error_and_reset(error);
+    assert_matrix_close(filter.covariance(), expected, 1e-14);
+}
+
+#[test]
+fn joseph_update_matches_dense_form() {
+    let measurement_noise = Matrix::<3, 3, f64>::from_diagonal([0.25; 3]);
+    let mut filter = ErrorStateKalmanFilter::<3, f64>::new(
+        tilted_state(),
+        banded_covariance(),
+        realistic_imu_noise(),
+        measurement_noise,
+    );
+    let measurement = Vector::new([0.1, -0.2, 0.05]);
+
+    // H = [I₃ 0 …]: the tracker reads the position.
+    let covariance = banded_covariance();
+    let jacobian =
+        Matrix::<3, 15, f64>::from_fn(|row, column| if row == column { 1.0 } else { 0.0 });
+    let innovation = jacobian * covariance * jacobian.transpose() + measurement_noise;
+    let gain = innovation
+        .cholesky()
+        .unwrap()
+        .solve_matrix::<15>(jacobian * covariance)
+        .transpose();
+    let transfer = Matrix::<15, 15, f64>::identity() - gain * jacobian;
+    let joseph =
+        transfer * covariance * transfer.transpose() + gain * measurement_noise * gain.transpose();
+    let reset = dense_reset(gain * (measurement - tilted_state().position()));
+    let expected = (reset * joseph * reset.transpose()).symmetrized();
+
+    filter.update(&RoomTracker, measurement).unwrap();
+    assert_matrix_close(filter.covariance(), expected, 2e-12);
 }

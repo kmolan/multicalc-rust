@@ -45,16 +45,18 @@ impl VectorFn<5, 5> for ConstantTurnAndSpeed {
         let timestep = S::from_f64(self.timestep);
         let next_heading = heading + turn_rate * timestep;
         // Straighten the arc when the turn rate is tiny, so the radius cannot blow up.
+        let (heading_sine, heading_cosine) = heading.sin_cos();
         let (next_x, next_y) = if turn_rate.abs() > S::from_f64(1e-6) {
             let radius = speed / turn_rate;
+            let (next_sine, next_cosine) = next_heading.sin_cos();
             (
-                x + radius * (next_heading.sin() - heading.sin()),
-                y + radius * (heading.cos() - next_heading.cos()),
+                x + radius * (next_sine - heading_sine),
+                y + radius * (heading_cosine - next_cosine),
             )
         } else {
             (
-                x + speed * heading.cos() * timestep,
-                y + speed * heading.sin() * timestep,
+                x + speed * heading_cosine * timestep,
+                y + speed * heading_sine * timestep,
             )
         };
         [next_x, next_y, next_heading.wrap_to_pi(), speed, turn_rate]

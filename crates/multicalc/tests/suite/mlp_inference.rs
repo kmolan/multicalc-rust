@@ -158,3 +158,29 @@ fn a_buffer_longer_than_the_network_leaves_a_remainder() {
     assert!(!cursor.is_empty());
     assert_eq!(cursor.remaining(), 1);
 }
+
+#[test]
+fn forward_matches_row_by_row_sums() {
+    const ROWS: usize = 7;
+    const COLUMNS: usize = 5;
+    let weights: [f64; ROWS * COLUMNS] =
+        core::array::from_fn(|index| ((index * 37) % 11) as f64 - 5.0);
+    let biases: [f64; ROWS] = core::array::from_fn(|row| row as f64 - 3.0);
+    let input = [0.5, -1.25, 2.0, 0.75, -0.5];
+    // Seven rows: one block of four and three remaining rows.
+    for activation in [Activation::Relu, Activation::Tanh, Activation::Identity] {
+        let layer = Layer::<ROWS, COLUMNS>::try_from_slices(&weights, &biases, activation).unwrap();
+        let output = layer.forward(Vector::new(input).view());
+        for row in 0..ROWS {
+            let mut sum = 0.0;
+            for column in 0..COLUMNS {
+                sum += weights[row * COLUMNS + column] * input[column];
+            }
+            assert_eq!(
+                output[row],
+                activation.apply(sum + biases[row]),
+                "row {row}"
+            );
+        }
+    }
+}

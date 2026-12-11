@@ -7,7 +7,7 @@
 # for the XIAO ESP32-C3, cortex-m4.0x00040080.0x20010000 for the nRF52840-DK and cortex-m7 for the
 # Nucleo-H753ZI. The ELF of each build is target/tab/multicalc-hilshare-<app>-<board>.elf,
 # and elf2tab writes its TBF beside it. The apps are the Cargo features arm, drone and
-# mobile_and_policy. elf2tab 0.13.0 is necessary.
+# mobile_and_policy; HILSHARE_APPS selects a subset. elf2tab 0.13.0 is necessary.
 # `--kernel-minor 3`: the Tock release-2.3.0 kernel reports version 2.3, and its loader skips an
 # app that requires a later version.
 # The Arm builds are hard-float. rustc warns that the libtock-rs syscall `asm!` clobbers
@@ -18,7 +18,9 @@ cd "$(dirname "$0")"
 # flags of the repository root. libtock-rs apps are statically relocated.
 export RUSTFLAGS="-C relocation-model=static -C link-arg=-icf=all"
 mkdir -p target/tab
-for app in arm drone mobile_and_policy; do
+# The apps of HILSHARE_APPS, separated by spaces. The default is all three.
+# shellcheck disable=SC2086
+for app in ${HILSHARE_APPS:-arm drone mobile_and_policy}; do
     # The addresses of [env] in .cargo/config.toml.
     HILSHARE_BOARD=nucleo-f411re cargo build --release --features "$app"
     cp target/thumbv7em-none-eabihf/release/multicalc-hilshare "target/tab/multicalc-hilshare-$app-nucleo-f411re.elf"
@@ -39,7 +41,9 @@ for app in arm drone mobile_and_policy; do
     # The fixed addresses of the Nucleo-H753ZI kernel: app flash from 0x08100000 (with the TBF
     # header) and app RAM from 0x20008000. The MPU gives a block of 32 KB at most at 0x20004000,
     # and of 64 KB at most at 0x20008000.
-    HILSHARE_BOARD=nucleo-h753zi \
+    # The Cortex-M7 of the Nucleo-H753ZI has an FPv5-D16 FPU, so target-cpu=cortex-m7 runs f64 in
+    # hardware.
+    RUSTFLAGS="$RUSTFLAGS -C target-cpu=cortex-m7" HILSHARE_BOARD=nucleo-h753zi \
         LIBTOCK_LINKER_FLASH=0x08100000 LIBTOCK_LINKER_FLASH_LENGTH=511K \
         LIBTOCK_LINKER_RAM=0x20008000 LIBTOCK_LINKER_RAM_LENGTH=96K \
         cargo build --release --features "$app"

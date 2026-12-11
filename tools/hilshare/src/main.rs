@@ -1,4 +1,4 @@
-//! multicalc as a Tock process on the three HILShare boards.
+//! multicalc as a Tock process on the five HILShare boards.
 //!
 //! Runs each check on the chip, and reports if the answer agreed with the known value and the
 //! time of the check. A check passes when each run agreed and the warm figure is not above the
