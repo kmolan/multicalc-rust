@@ -27,7 +27,7 @@ for app in ${HILSHARE_APPS:-arm drone mobile_and_policy}; do
     cp target/thumbv7em-none-eabihf/release/multicalc-hilshare "target/tab/multicalc-hilshare-$app-nucleo-f411re.elf"
     # The fixed addresses of the Pico 2 kernel: app flash from 0x10040000 (with the TBF header)
     # and app RAM from 0x20008000.
-    CARGO_PROFILE_RELEASE_OPT_LEVEL=s HILSHARE_BOARD=raspberry-pi-pico-2 \
+    HILSHARE_BOARD=raspberry-pi-pico-2 \
         LIBTOCK_LINKER_FLASH=0x10040000 LIBTOCK_LINKER_FLASH_LENGTH=511K \
         LIBTOCK_LINKER_RAM=0x20008000 LIBTOCK_LINKER_RAM_LENGTH=484K \
         cargo build --release --features "$app"
