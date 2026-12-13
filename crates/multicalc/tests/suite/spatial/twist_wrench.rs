@@ -178,3 +178,17 @@ fn scaling_carries_the_derivative() {
     let scaled = twist * Dual::constant(3.0);
     assert_eq!(scaled.as_array()[0].deriv, 3.0);
 }
+
+#[test]
+fn twist_reports_non_finite_components() {
+    assert!(Twist::from_array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).is_finite());
+    assert!(!Twist::from_array([f64::NAN, 0.0, 0.0, 0.0, 0.0, 0.0]).is_finite());
+    assert!(!Twist::from_array([0.0, 0.0, 0.0, 0.0, 0.0, f64::INFINITY]).is_finite());
+}
+
+#[test]
+fn wrench_reports_non_finite_components() {
+    assert!(Wrench::from_array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).is_finite());
+    assert!(!Wrench::from_array([0.0, f64::NAN, 0.0, 0.0, 0.0, 0.0]).is_finite());
+    assert!(!Wrench::from_array([0.0, 0.0, 0.0, 0.0, 0.0, f64::INFINITY]).is_finite());
+}
