@@ -36,6 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `bias_gain`, read back the gains set by the `with_*` builders (#379).
 - `Numeric::sin_cos` gives you `(sin, cos)` in one call. On `f32` and `Dual<f32>` both come out
   of one range reduction, so a rotation from an angle costs one trig call instead of two.
+- `Twist::is_finite`, `Wrench::is_finite`, `Quaternion::is_finite`, `SE2::is_finite` and
+  `SE3::is_finite` report whether every stored number is finite, so a non-finite value is rejected
+  before it reaches a control loop (#376).
 
 ### Changed
 

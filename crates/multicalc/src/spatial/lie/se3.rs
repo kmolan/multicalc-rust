@@ -400,6 +400,20 @@ impl<T: Numeric> SE3<T> {
     pub fn right_jacobian_inverse(twist: Vector6D<T>) -> Matrix6D<T> {
         inverse_left_jacobian_se3(-twist)
     }
+
+    /// `true` when every stored number is finite.
+    ///
+    /// ```
+    /// use multicalc::linear_algebra::Vector;
+    /// use multicalc::spatial::{SE3, SO3};
+    /// assert!(SE3::<f64>::identity().is_finite());
+    /// assert!(!SE3::from_parts(SO3::identity(), Vector::new([f64::INFINITY, 0.0, 0.0])).is_finite());
+    /// ```
+    #[inline]
+    #[must_use]
+    pub fn is_finite(self) -> bool {
+        self.rotation.quaternion().is_finite() && self.translation.is_finite()
+    }
 }
 
 impl<T: Numeric> Mul for SE3<T> {

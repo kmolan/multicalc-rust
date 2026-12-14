@@ -632,6 +632,19 @@ impl<T: Numeric> Quaternion<T> {
         let weight_end = (amount * theta).sin() / sin_theta;
         (self * weight_start + other_shortest * weight_end).normalized()
     }
+
+    /// `true` when every stored number is finite.
+    ///
+    /// ```
+    /// use multicalc::spatial::Quaternion;
+    /// assert!(Quaternion::<f64>::identity().is_finite());
+    /// assert!(!Quaternion::from_array([1.0_f64, 0.0, 0.0, f64::NAN]).is_finite());
+    /// ```
+    #[inline]
+    #[must_use]
+    pub fn is_finite(self) -> bool {
+        self.w.is_finite() && self.x.is_finite() && self.y.is_finite() && self.z.is_finite()
+    }
 }
 
 impl<T: Numeric> Add for Quaternion<T> {

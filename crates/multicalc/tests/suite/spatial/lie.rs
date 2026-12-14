@@ -1581,3 +1581,20 @@ fn q_matrix_se3_c5_threshold() {
     assert_entries_close(q_block(RHO, threshold_hi), matrix_hi, 1e-13);
     assert_entries_close(q_block(RHO, threshold_lo), matrix_lo, 1e-13);
 }
+
+#[test]
+fn se2_reports_non_finite_components() {
+    assert!(SE2::<f64>::identity().is_finite());
+    assert!(!SE2::from_parts(SO2::from_angle(f64::NAN), Vector::zeros()).is_finite());
+    assert!(!SE2::from_parts(SO2::identity(), Vector::new([f64::NAN, 0.0])).is_finite());
+    assert!(!SE2::from_parts(SO2::identity(), Vector::new([0.0, f64::INFINITY])).is_finite());
+}
+
+#[test]
+fn se3_reports_non_finite_components() {
+    assert!(SE3::<f64>::identity().is_finite());
+    let non_finite_rotation = SO3::exp(Vector::new([f64::NAN, 0.0, 0.0]));
+    assert!(!SE3::from_parts(non_finite_rotation, Vector::zeros()).is_finite());
+    assert!(!SE3::from_parts(SO3::identity(), Vector::new([f64::NAN, 0.0, 0.0])).is_finite());
+    assert!(!SE3::from_parts(SO3::identity(), Vector::new([0.0, 0.0, f64::INFINITY])).is_finite());
+}

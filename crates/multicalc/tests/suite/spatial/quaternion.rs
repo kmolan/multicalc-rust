@@ -785,3 +785,10 @@ fn converts_from_and_to_an_array() {
     let array: [f64; 4] = quaternion.into();
     assert_eq!(array, [0.5, 0.5, -0.5, 0.5]);
 }
+
+#[test]
+fn quaternion_reports_non_finite_components() {
+    assert!(Quaternion::<f64>::identity().is_finite());
+    assert!(!Quaternion::from_array([1.0, 0.0, f64::NAN, 0.0]).is_finite());
+    assert!(!Quaternion::from_array([1.0, 0.0, 0.0, f64::INFINITY]).is_finite());
+}
