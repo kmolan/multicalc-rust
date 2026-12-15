@@ -489,18 +489,16 @@ fn joint_step<const MAX_CONFIG: usize, T: Numeric>(
     // base + λ²·I = V·diag(λᵢ + λ²)·Vᵀ, so one decomposition serves the damped solve. The
     // null-space projector is applied rather than formed, so nothing MAX_CONFIG × MAX_CONFIG is
     // ever allocated.
-    let task_step =
-        weighted_transpose * damped_solve(&eigenvalues, &eigenvectors, damping_squared, task_error);
-    let projected = weighted_transpose
-        * damped_solve(
-            &eigenvalues,
-            &eigenvectors,
-            damping_squared,
-            entries * secondary_bias,
-        );
-    let null_step = secondary_bias - projected;
-
-    Ok(task_step + null_step)
+    // Wᵀ·A⁺·e + (b − Wᵀ·A⁺·J·b) = b + Wᵀ·A⁺·(e − J·b): one solve for both terms.
+    let right_hand_side = task_error - entries * secondary_bias;
+    Ok(secondary_bias
+        + weighted_transpose
+            * damped_solve(
+                &eigenvalues,
+                &eigenvectors,
+                damping_squared,
+                right_hand_side,
+            ))
 }
 
 /// `(B + λ²·I)⁺·b` from `B = V·diag(λ)·Vᵀ`. Drops each `λᵢ + λ²` at or below
