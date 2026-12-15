@@ -545,18 +545,13 @@ impl<T: Numeric> Quaternion<T> {
         (roll, pitch, yaw)
     }
 
-    /// Rotates a point by the sandwich product `q · (0, v) · q⁻¹`. Assumes a unit quaternion.
+    /// Rotates a point: `t = 2·(q_v × v)`, `v' = v + w·t + q_v × t`. Equals `q·(0, v)·q⁻¹` for a
+    /// unit quaternion.
     #[inline]
     pub fn transform_point(self, point: Vector3D<T>) -> Vector3D<T> {
-        let [x, y, z] = *point.as_array();
-        let pure = Quaternion {
-            w: T::ZERO,
-            x,
-            y,
-            z,
-        };
-        let rotated = self * pure * self.conjugate();
-        Vector::new([rotated.x, rotated.y, rotated.z])
+        let vector_part = Vector::new([self.x, self.y, self.z]);
+        let doubled_cross = vector_part.cross(point).scale(T::TWO);
+        point + doubled_cross.scale(self.w) + vector_part.cross(doubled_cross)
     }
 
     /// Rotates a point by the inverse rotation, the sandwich product `q^{-1} . (0, v) . q`.
