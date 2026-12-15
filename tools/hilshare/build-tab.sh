@@ -22,10 +22,7 @@ mkdir -p target/tab
 # shellcheck disable=SC2086
 for app in ${HILSHARE_APPS:-arm drone mobile_and_policy}; do
     # The addresses of [env] in .cargo/config.toml.
-    # The Cortex-M4F of the Nucleo-F411RE and the nRF52840-DK: target-cpu=cortex-m4 emits VMUL.F32
-    # and VADD.F32 (1 cycle each) in place of VMLA.F32 (3 cycles). VMLA is not fused, so the result
-    # is the same.
-    RUSTFLAGS="$RUSTFLAGS -C target-cpu=cortex-m4" HILSHARE_BOARD=nucleo-f411re cargo build --release --features "$app"
+    HILSHARE_BOARD=nucleo-f411re cargo build --release --features "$app"
     cp target/thumbv7em-none-eabihf/release/multicalc-hilshare "target/tab/multicalc-hilshare-$app-nucleo-f411re.elf"
     # The fixed addresses of the Pico 2 kernel: app flash from 0x10040000 (with the TBF header)
     # and app RAM from 0x20008000.
@@ -36,7 +33,7 @@ for app in ${HILSHARE_APPS:-arm drone mobile_and_policy}; do
     cp target/thumbv7em-none-eabihf/release/multicalc-hilshare "target/tab/multicalc-hilshare-$app-raspberry-pi-pico-2.elf"
     # The fixed addresses of the nRF52840-DK kernel: app flash from 0x00040000 (with the TBF
     # header) and app RAM from 0x20010000.
-    RUSTFLAGS="$RUSTFLAGS -C target-cpu=cortex-m4" HILSHARE_BOARD=nrf52840-dk \
+    HILSHARE_BOARD=nrf52840-dk \
         LIBTOCK_LINKER_FLASH=0x00040000 LIBTOCK_LINKER_FLASH_LENGTH=511K \
         LIBTOCK_LINKER_RAM=0x20010000 LIBTOCK_LINKER_RAM_LENGTH=192K \
         cargo build --release --features "$app"

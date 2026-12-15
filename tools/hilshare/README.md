@@ -69,8 +69,7 @@ the `.cargo/config.toml` of the repository root. It builds each app one time for
 the addresses of that kernel. It packs each build in
 `tools/hilshare/target/tab/multicalc-hilshare-<app>-<board>.tab`, with its ELF and its TBF beside
 it. One TAB with the five TBFs of an app passes the 1048576 bytes of a HILShare TAB, because each
-Arm TBF pads to 256 KB. The Arm builds are hard-float, and the Cortex-M4F builds use
-`target-cpu=cortex-m4`.
+Arm TBF pads to 256 KB. The Arm builds are hard-float.
 
 ## In CI, and on the board
 
