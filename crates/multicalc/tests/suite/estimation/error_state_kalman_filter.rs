@@ -1245,3 +1245,22 @@ fn joseph_update_matches_dense_form() {
     filter.update(&RoomTracker, measurement).unwrap();
     assert_matrix_close(filter.covariance(), expected, 2e-12);
 }
+
+#[test]
+fn asymmetric_initial_covariance_is_stored_symmetric() {
+    let mut initial_covariance = Matrix::<15, 15, f64>::identity();
+    let upper_entry = 0.2;
+    let lower_entry = 0.1;
+    initial_covariance[(0, 1)] = upper_entry;
+    initial_covariance[(1, 0)] = lower_entry;
+    let measurement_noise = Matrix::<3, 3, f64>::identity();
+    let filter = ErrorStateKalmanFilter::<3, f64>::new(
+        NominalState::at_rest(SO3::identity()),
+        initial_covariance,
+        quiet_imu_noise(),
+        measurement_noise,
+    );
+    let mean = 0.5 * (upper_entry + lower_entry);
+    assert_eq!(filter.covariance()[(0, 1)], mean);
+    assert_eq!(filter.covariance()[(1, 0)], mean);
+}
