@@ -475,6 +475,8 @@ impl<const MEASUREMENT_DIMENSION: usize, T: Numeric>
     /// [`with_gravity`](Self::with_gravity). The covariance update starts at
     /// [`Joseph`](CovarianceUpdate::Joseph); change it with
     /// [`with_covariance_update`](Self::with_covariance_update).
+    ///
+    /// The covariance is stored as `(P + Pᵀ)/2`.
     pub fn new(
         initial_state: NominalState<T>,
         initial_covariance: Matrix<ERROR_DIMENSION, ERROR_DIMENSION, T>,
@@ -489,7 +491,7 @@ impl<const MEASUREMENT_DIMENSION: usize, T: Numeric>
         };
         ErrorStateKalmanFilter {
             nominal_state: initial_state,
-            covariance: initial_covariance,
+            covariance: initial_covariance.symmetrized(),
             imu_noise,
             measurement_noise,
             gravity: Vector::new([T::ZERO, T::ZERO, T::from_f64(-9.81)]),
@@ -914,8 +916,7 @@ impl<const MEASUREMENT_DIMENSION: usize, T: Numeric>
             return Err(EstimationError::NonFinite);
         }
 
-        // Kᵀ = S⁻¹·H·Pᵀ, solved rather than inverted. Pᵀ is written out so an asymmetric
-        // caller-seeded covariance still gives the exact gain.
+        // Kᵀ = S⁻¹·(H·P), solved rather than inverted; P is symmetric at each write.
         let factorization = innovation_covariance
             .cholesky()
             .map_err(|_| EstimationError::NotPositiveDefinite)?;
@@ -924,9 +925,8 @@ impl<const MEASUREMENT_DIMENSION: usize, T: Numeric>
         {
             return Ok((innovation_covariance, false));
         }
-        let projected = measurement_jacobian * self.covariance.transpose();
         let kalman_gain = factorization
-            .solve_matrix::<ERROR_DIMENSION>(projected)
+            .solve_matrix::<ERROR_DIMENSION>(jacobian_covariance)
             .transpose();
 
         let error = kalman_gain * residual;
@@ -945,7 +945,6 @@ impl<const MEASUREMENT_DIMENSION: usize, T: Numeric>
         };
 
         self.inject_error_and_reset(error);
-        self.covariance = self.covariance.symmetrized();
         Ok((innovation_covariance, true))
     }
 
@@ -986,7 +985,7 @@ impl<const MEASUREMENT_DIMENSION: usize, T: Numeric>
 
         let rotation_error = Vector::new([error[6], error[7], error[8]]);
         let rotation_block = Matrix3D::<T>::identity() - SO3::hat(rotation_error).scale(T::HALF);
-        self.covariance = reset_covariance(&self.covariance, &rotation_block);
+        self.covariance = reset_covariance(&self.covariance, &rotation_block).symmetrized();
     }
 
     /// Evens the spread out and lifts any direction that has gone negative back to
@@ -1008,7 +1007,7 @@ impl<const MEASUREMENT_DIMENSION: usize, T: Numeric>
         let directions = evened
             .symmetric_eigendecomposition()
             .map_err(|_| EstimationError::NonFinite)?;
-        self.covariance = directions.clamped(minimum_eigenvalue);
+        self.covariance = directions.clamped(minimum_eigenvalue).symmetrized();
         Ok(())
     }
 

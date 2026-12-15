@@ -46,13 +46,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Cephes polynomials, all in `f32`, and stay within 2 ulp up to |x| = 4 (I swept every `f32` in
   that range). Bigger inputs still fall back to `libm`. `libm`'s `sinf` works in soft `f64`, which
   was the biggest single cost of the trig-heavy ticks on a Cortex-M4F.
-- Faster on silicon. On the Nucleo-F411RE: mobile-robot tick 895 µs → 94 µs; Skydio X2 control
-  tick 1.86 ms → 0.79 ms; Franka control tick 0.70 ms → 0.45 ms; `f32` MLP policy 0.53 ms →
-  0.42 ms; 101 PID updates 3.03 ms → 2.67 ms; CRBA 11.49 ms → 10.12 ms; the `Dual` RNEA column
-  30.79 ms → 27.60 ms. The Nucleo-H753ZI apps now build for the Cortex-M7, so `f64` runs on its
-  double-precision FPU there (RNEA 2.07 ms → 0.11 ms).
+- Faster on silicon. On the Nucleo-F411RE: mobile-robot tick 895 µs → 91 µs; Skydio X2 control
+  tick 1.86 ms → 0.65 ms; Franka control tick 0.70 ms → 0.43 ms; `f32` MLP policy 0.53 ms →
+  0.42 ms; Franka IK 151 ms → 30 ms; 101 PID updates 3.03 ms → 2.62 ms; CRBA 11.49 ms → 8.41 ms;
+  the `Dual` RNEA column 30.79 ms → 24.72 ms. The Nucleo-H753ZI apps now build for the Cortex-M7,
+  so `f64` runs on its double-precision FPU there (RNEA 2.07 ms → 0.11 ms).
 - A few results can move in the last bit or two: `Pid`, RNEA, CRBA, ABA, the ESKF and EKF
-  covariance updates and IK now use cheaper forms that are equal in exact arithmetic.
+  covariance updates, IK (one solve per step, and Cholesky when no damping is needed) and
+  `Quaternion::transform_point` (now the Rodrigues form) use cheaper forms that are equal in exact
+  arithmetic.
+- `ErrorStateKalmanFilter::new` stores `(P + Pᵀ)/2`, so an asymmetric initial covariance comes
+  back symmetric from `covariance()`.
 
 ### Fixed
 

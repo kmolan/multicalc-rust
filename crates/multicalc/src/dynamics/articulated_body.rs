@@ -43,18 +43,49 @@ fn coulomb_direction<T: Numeric>(rate: T) -> T {
     }
 }
 
-/// Two composite inertias summed, either side possibly massless.
-///
-/// `SpatialInertia::new` guarantees a strictly positive mass, so `combined`'s division by the summed
-/// mass is always safe.
-fn combine<T: Numeric>(
-    left: Option<SpatialInertia<T>>,
-    right: Option<SpatialInertia<T>>,
-) -> Option<SpatialInertia<T>> {
-    match (left, right) {
-        (Some(left), Some(right)) => Some(left.combined(right)),
-        (Some(only), None) | (None, Some(only)) => Some(only),
-        (None, None) => None,
+/// A composite inertia about the world origin, `(m, h = m·c, I_o)`, summed with no division.
+#[derive(Debug, Clone, Copy)]
+struct OriginReferredInertia<T: Numeric> {
+    /// Mass `m`.
+    mass: T,
+    /// First moment of mass `h = m·c`.
+    first_moment: Vector3D<T>,
+    /// Rotational inertia about the origin, `I_o = I_c + m·(|c|²·1 − c·cᵀ)`.
+    rotational_inertia: Matrix3D<T>,
+}
+
+impl<T: Numeric> OriginReferredInertia<T> {
+    fn zero() -> Self {
+        OriginReferredInertia {
+            mass: T::ZERO,
+            first_moment: Vector::zeros(),
+            rotational_inertia: Matrix::zeros(),
+        }
+    }
+
+    fn from_inertia(inertia: SpatialInertia<T>) -> Self {
+        OriginReferredInertia {
+            mass: inertia.mass(),
+            first_moment: inertia.center_of_mass().scale(inertia.mass()),
+            rotational_inertia: inertia.inertia_about(Vector::zeros()),
+        }
+    }
+
+    fn plus(self, other: Self) -> Self {
+        OriginReferredInertia {
+            mass: self.mass + other.mass,
+            first_moment: self.first_moment + other.first_moment,
+            rotational_inertia: self.rotational_inertia + other.rotational_inertia,
+        }
+    }
+
+    /// `I·v = [m·v + ω×h ; I_o·ω + h×v]`.
+    fn momentum(self, velocity: Twist<T>) -> Wrench<T> {
+        Wrench::new(
+            velocity.linear().scale(self.mass) + velocity.angular().cross(self.first_moment),
+            self.rotational_inertia * velocity.angular()
+                + self.first_moment.cross(velocity.linear()),
+        )
     }
 }
 
@@ -534,6 +565,7 @@ impl<const MAX_JOINTS: usize, const MAX_CONFIG: usize, T: Numeric>
     /// ```
     ///
     /// `F` needs no transform as the walk climbs, since every subspace is already in world axes.
+    /// Each `Iᶜ` is kept as `(m, m·c, I_o)` about the world origin, so `+=` is a plain sum.
     ///
     /// Errors: [`StateShapeMismatch`](DynamicsError::StateShapeMismatch) if the poses were solved
     /// for a different joint count.
@@ -544,7 +576,7 @@ impl<const MAX_JOINTS: usize, const MAX_CONFIG: usize, T: Numeric>
         self.check_state(state)?;
 
         let mut subspaces = [Twist::<T>::zeros(); MAX_JOINTS];
-        let mut composites = [None; MAX_JOINTS];
+        let mut composites = [OriginReferredInertia::<T>::zero(); MAX_JOINTS];
         for index in 0..self.tree.len() {
             let pose = state.pose(index).ok_or(DynamicsError::StateShapeMismatch)?;
             let rotation = pose.rotation().to_matrix();
@@ -557,9 +589,15 @@ impl<const MAX_JOINTS: usize, const MAX_CONFIG: usize, T: Numeric>
                 });
             *composites
                 .get_mut(index)
-                .ok_or(DynamicsError::StateShapeMismatch)? = self
-                .inertia(index)
-                .map(|inertia| world_inertia(&rotation, translation, inertia));
+                .ok_or(DynamicsError::StateShapeMismatch)? =
+                self.inertia(index)
+                    .map_or(OriginReferredInertia::zero(), |inertia| {
+                        OriginReferredInertia::from_inertia(world_inertia(
+                            &rotation,
+                            translation,
+                            inertia,
+                        ))
+                    });
         }
 
         let mut entries = Matrix::<MAX_CONFIG, MAX_CONFIG, T>::zeros();
@@ -575,9 +613,8 @@ impl<const MAX_JOINTS: usize, const MAX_CONFIG: usize, T: Numeric>
                     .ok_or(DynamicsError::StateShapeMismatch)?;
                 let force = composites
                     .get(index)
-                    .copied()
-                    .flatten()
-                    .map_or(Wrench::zeros(), |composite| composite.momentum(subspace));
+                    .ok_or(DynamicsError::StateShapeMismatch)?
+                    .momentum(subspace);
 
                 *entries
                     .get_mut(own, own)
@@ -612,17 +649,13 @@ impl<const MAX_JOINTS: usize, const MAX_CONFIG: usize, T: Numeric>
             }
 
             if let Some(parent_index) = self.parent_joint(index) {
-                let carried = composites
-                    .get(parent_index)
-                    .copied()
-                    .ok_or(DynamicsError::StateShapeMismatch)?;
-                let own = composites
+                let own = *composites
                     .get(index)
-                    .copied()
                     .ok_or(DynamicsError::StateShapeMismatch)?;
-                *composites
+                let carried = composites
                     .get_mut(parent_index)
-                    .ok_or(DynamicsError::StateShapeMismatch)? = combine(carried, own);
+                    .ok_or(DynamicsError::StateShapeMismatch)?;
+                *carried = carried.plus(own);
             }
         }
 
