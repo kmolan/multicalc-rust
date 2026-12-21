@@ -1,6 +1,7 @@
 //! Planning the smoothest path through a set of waypoints.
 #![deny(clippy::indexing_slicing)]
 
+use super::motion_profile::ProfileLimits;
 use crate::error::MotionError;
 use crate::linear_algebra::{Matrix, Vector};
 use crate::polynomial::{PiecewisePolynomial, Polynomial, endpoint_mapping_inverse};
@@ -400,6 +401,182 @@ impl<
             spans.get(..segments).unwrap_or(&[]),
         )?)
     }
+
+    /// Plans a trajectory and uniformly scales segment durations up until the sampled derivatives
+    /// fit within `limits`.
+    ///
+    /// Starting from the caller's initial `durations`, this plans the minimum-snap trajectory,
+    /// samples each segment at `samples_per_segment` evenly spaced points (including both
+    /// endpoints), and stretches all durations by the largest factor needed for velocity,
+    /// acceleration and optional jerk norms to satisfy `limits`. It repeats until every sampled
+    /// point fits within `limits` or `max_iterations` is exhausted.
+    ///
+    /// Returns the scaled trajectory with `durations` updated in place. Durations are only ever
+    /// stretched, so an already-feasible timing is returned unchanged.
+    ///
+    /// Returns [`MotionError::LimitsExceeded`] if the start or end boundary conditions already
+    /// exceed `limits`, if the trajectory still exceeds `limits` after `max_iterations` passes,
+    /// or if a scaled duration becomes non-finite, and propagates any planning error from
+    /// [`Self::plan`].
+    pub fn plan_with_limits(
+        &self,
+        waypoints: &[Vector<DIMENSION, T>],
+        durations: &mut [T],
+        limits: &ProfileLimits<T>,
+        samples_per_segment: usize,
+        max_iterations: usize,
+    ) -> Result<
+        PiecewisePolynomial<MAX_SEGMENTS, COEFFICIENTS_PER_SEGMENT, DIMENSION, T>,
+        MotionError,
+    > {
+        for boundary in [self.start, self.end] {
+            if boundary.velocity.norm() > limits.speed()
+                || boundary.acceleration.norm() > limits.acceleration()
+            {
+                return Err(MotionError::LimitsExceeded);
+            }
+            if let Some(jerk_limit) = limits.jerk()
+                && boundary.jerk.norm() > jerk_limit
+            {
+                return Err(MotionError::LimitsExceeded);
+            }
+        }
+
+        let margin = T::ONE + T::from_f64(1e-3);
+
+        for iteration in 0..=max_iterations {
+            let trajectory = self.plan(waypoints, durations)?;
+            let mut global_scale = T::ONE;
+
+            for (segment, duration) in durations.iter().enumerate() {
+                let [peak_vel, peak_acc, peak_jerk] =
+                    segment_peak_derivatives(&trajectory, segment, *duration, samples_per_segment)?;
+                if !peak_vel.is_finite() || !peak_acc.is_finite() || !peak_jerk.is_finite() {
+                    return Err(MotionError::NonFinite);
+                }
+                if peak_vel > limits.speed() {
+                    global_scale = global_scale.max(peak_vel / limits.speed());
+                }
+                if peak_acc > limits.acceleration() {
+                    global_scale = global_scale.max((peak_acc / limits.acceleration()).sqrt());
+                }
+                if let Some(jerk_limit) = limits.jerk()
+                    && peak_jerk > jerk_limit
+                {
+                    global_scale = global_scale.max((peak_jerk / jerk_limit).cbrt());
+                }
+            }
+
+            if global_scale <= T::ONE {
+                return Ok(trajectory);
+            }
+            if iteration == max_iterations {
+                return Err(MotionError::LimitsExceeded);
+            }
+
+            let factor = global_scale * margin;
+            for duration in durations.iter_mut() {
+                let scaled = *duration * factor;
+                if !scaled.is_finite() || scaled <= T::ZERO {
+                    return Err(MotionError::LimitsExceeded);
+                }
+                *duration = scaled;
+            }
+        }
+
+        Err(MotionError::LimitsExceeded)
+    }
+}
+
+/// Samples a single segment at evenly spaced points (including both endpoints) and returns the
+/// peak `[speed, acceleration, jerk]` Euclidean norms.
+fn segment_peak_derivatives<
+    const MAX_SEGMENTS: usize,
+    const COEFFICIENTS_PER_SEGMENT: usize,
+    const DIMENSION: usize,
+    T: Numeric,
+>(
+    trajectory: &PiecewisePolynomial<MAX_SEGMENTS, COEFFICIENTS_PER_SEGMENT, DIMENSION, T>,
+    segment: usize,
+    span: T,
+    samples_per_segment: usize,
+) -> Result<[T; 3], MotionError> {
+    if !span.is_finite() || span <= T::ZERO {
+        return Err(MotionError::DurationNotPositive);
+    }
+    let steps = samples_per_segment.max(2) - 1;
+    let inv_steps = T::ONE / T::from_usize(steps);
+    let inv_span = T::ONE / span;
+    let inv_span_sq = inv_span * inv_span;
+    let inv_span_cu = inv_span_sq * inv_span;
+
+    let mut peaks = [T::ZERO; 3];
+    for step in 0..=steps {
+        let along = T::from_usize(step) * inv_steps;
+        let mut per_axis = [[T::ZERO; 4]; DIMENSION];
+        for (axis, slot) in per_axis.iter_mut().enumerate() {
+            let poly = trajectory
+                .piece_polynomial(segment, axis)
+                .ok_or(MotionError::SegmentCountMismatch)?;
+            *slot = poly.evaluate_with_derivatives::<4>(along);
+        }
+
+        for (order, (peak, scale)) in peaks
+            .iter_mut()
+            .zip([inv_span, inv_span_sq, inv_span_cu])
+            .enumerate()
+        {
+            let mut sum_sq = T::ZERO;
+            for orders in &per_axis {
+                let value = orders.get(order + 1).copied().unwrap_or(T::ZERO) * scale;
+                sum_sq += value * value;
+            }
+            let norm = sum_sq.sqrt();
+            if !norm.is_finite() {
+                return Err(MotionError::NonFinite);
+            }
+            if norm > *peak {
+                *peak = norm;
+            }
+        }
+    }
+    Ok(peaks)
+}
+
+/// Checks whether every sampled point on `trajectory` stays within `limits`.
+///
+/// Samples each segment at `samples_per_segment` evenly spaced points (including both endpoints)
+/// and compares the velocity, acceleration and optional jerk norms against `limits`.
+///
+/// Returns `Ok(true)` when all sampled points satisfy `limits`, `Ok(false)` when any sample
+/// exceeds a bound, [`MotionError::DurationNotPositive`] for a non-positive segment span, or
+/// [`MotionError::NonFinite`] if a sampled derivative is not finite.
+pub fn check_trajectory_limits<
+    const MAX_SEGMENTS: usize,
+    const COEFFICIENTS_PER_SEGMENT: usize,
+    const DIMENSION: usize,
+    T: Numeric,
+>(
+    trajectory: &PiecewisePolynomial<MAX_SEGMENTS, COEFFICIENTS_PER_SEGMENT, DIMENSION, T>,
+    limits: &ProfileLimits<T>,
+    samples_per_segment: usize,
+) -> Result<bool, MotionError> {
+    for segment in 0..trajectory.piece_count() {
+        let span = trajectory
+            .span(segment)
+            .ok_or(MotionError::SegmentCountMismatch)?;
+        let [peak_vel, peak_acc, peak_jerk] =
+            segment_peak_derivatives(trajectory, segment, span, samples_per_segment)?;
+        if peak_vel > limits.speed() || peak_acc > limits.acceleration() {
+            return Ok(false);
+        }
+        if let Some(jerk_limit) = limits.jerk()
+            && peak_jerk > jerk_limit
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Fills `durations` with a time for each pair of waypoints, so the whole path is covered at

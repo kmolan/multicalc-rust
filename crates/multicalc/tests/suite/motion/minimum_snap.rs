@@ -5,7 +5,8 @@
 use multicalc::error::MotionError;
 use multicalc::linear_algebra::Vector;
 use multicalc::motion::{
-    BoundaryDerivatives, MinimumSnapPlanner, PiecewisePolynomial, durations_from_average_speed,
+    BoundaryDerivatives, MinimumSnapPlanner, PiecewisePolynomial, ProfileLimits,
+    check_trajectory_limits, durations_from_average_speed,
 };
 use multicalc::polynomial::Polynomial;
 
@@ -302,4 +303,87 @@ fn runs_in_f32() {
             assert!((found[axis] - waypoint[axis] as f32).abs() < 1e-3);
         }
     }
+}
+
+// ---- limit-aware time scaling and feasibility check -------------------------
+
+#[test]
+fn tight_corner_is_infeasible_before_scaling_and_feasible_after() {
+    // Sharp hairpin turn with short segments.
+    let corner = [
+        Vector::new([0.0, 0.0]),
+        Vector::new([2.0, 0.0]),
+        Vector::new([2.1, 0.4]),
+        Vector::new([0.0, 0.4]),
+    ];
+    let planner = MinimumSnapPlanner::<4, 9, 2, f64>::new();
+    let limits = ProfileLimits::try_new(2.0, 3.0, Some(10.0)).unwrap();
+
+    let mut durations = [0.0_f64; 3];
+    durations_from_average_speed(&corner, 2.0, &mut durations).unwrap();
+    let initial_durations = durations;
+
+    let initial = planner.plan(&corner, &durations).unwrap();
+    assert_eq!(check_trajectory_limits(&initial, &limits, 64), Ok(false));
+
+    let scaled = planner
+        .plan_with_limits(&corner, &mut durations, &limits, 64, 32)
+        .unwrap();
+    assert_eq!(check_trajectory_limits(&scaled, &limits, 64), Ok(true));
+
+    for (after, before) in durations.iter().zip(initial_durations.iter()) {
+        assert!(*after >= *before);
+    }
+
+    // Independently sample every segment densely to verify velocity, acceleration and jerk.
+    let samples = 200;
+    let mut start_time = 0.0;
+    for (segment, &duration) in durations.iter().enumerate() {
+        assert!((scaled.span(segment).unwrap() - duration).abs() < 1e-12);
+        for sample in 0..=samples {
+            let time = start_time + duration * (sample as f64 / samples as f64);
+            let orders = scaled.evaluate_with_derivatives::<4>(time).unwrap();
+            assert!(orders[1].norm() <= limits.speed() + 1e-9);
+            assert!(orders[2].norm() <= limits.acceleration() + 1e-9);
+            assert!(orders[3].norm() <= limits.jerk().unwrap() + 1e-9);
+        }
+        start_time += duration;
+    }
+}
+
+#[test]
+fn plan_with_limits_respects_no_jerk_limit_and_reports_infeasible_boundary() {
+    let corner = [
+        Vector::new([0.0, 0.0]),
+        Vector::new([2.0, 0.0]),
+        Vector::new([2.0, 2.0]),
+    ];
+    let limits = ProfileLimits::try_new(2.0, 3.0, None).unwrap();
+    let planner = MinimumSnapPlanner::<2, 3, 2, f64>::new();
+
+    let mut durations = [0.0_f64; 2];
+    durations_from_average_speed(&corner, 2.0, &mut durations).unwrap();
+    let scaled = planner
+        .plan_with_limits(&corner, &mut durations, &limits, 64, 32)
+        .unwrap();
+    assert_eq!(check_trajectory_limits(&scaled, &limits, 64), Ok(true));
+
+    // Calling again on already-feasible durations leaves them unchanged.
+    let feasible_durations = durations;
+    let _ = planner
+        .plan_with_limits(&corner, &mut durations, &limits, 64, 32)
+        .unwrap();
+    assert_eq!(durations, feasible_durations);
+
+    // A start velocity above the limit cannot be fixed by stretching durations.
+    let over_speed = BoundaryDerivatives {
+        velocity: Vector::new([5.0, 0.0]),
+        ..BoundaryDerivatives::default()
+    };
+    let mut bad_durations = [1.0_f64, 1.0];
+    let err = MinimumSnapPlanner::<2, 3, 2, f64>::new()
+        .with_start(over_speed)
+        .plan_with_limits(&corner, &mut bad_durations, &limits, 32, 8)
+        .err();
+    assert_eq!(err, Some(MotionError::LimitsExceeded));
 }

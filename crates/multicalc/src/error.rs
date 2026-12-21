@@ -372,6 +372,8 @@ pub enum MotionError {
     LimitNotPositive,
     /// A jerk-limited profile was asked for without a jerk ceiling to work to.
     JerkLimitRequired,
+    /// Time scaling could not fit the trajectory inside the kinematic limits.
+    LimitsExceeded,
     /// The trajectory's linear system could not be factorized.
     Linalg(LinalgError),
     /// A polynomial the trajectory is built from could not be formed.
@@ -1038,6 +1040,9 @@ impl core::fmt::Display for MotionError {
             }
             MotionError::JerkLimitRequired => {
                 f.write_str("a jerk-limited profile needs a jerk ceiling")
+            }
+            MotionError::LimitsExceeded => {
+                f.write_str("trajectory exceeded the kinematic limits after time scaling")
             }
             MotionError::Linalg(err) => write!(f, "trajectory system could not be solved: {err}"),
             MotionError::Polynomial(err) => {

@@ -22,7 +22,9 @@ mod motion_profile;
 mod polyline_path;
 
 pub use crate::polynomial::PiecewisePolynomial;
-pub use minimum_snap::{BoundaryDerivatives, MinimumSnapPlanner, durations_from_average_speed};
+pub use minimum_snap::{
+    BoundaryDerivatives, MinimumSnapPlanner, check_trajectory_limits, durations_from_average_speed,
+};
 pub use motion_profile::{
     MotionProfile, MotionProfilePlanner, PROFILE_PHASE_COUNT, ProfileLimits, ProfileState,
     ProfileStrategy, SynchronizedProfile, SynchronizedState,
