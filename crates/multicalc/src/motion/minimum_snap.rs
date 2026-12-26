@@ -410,7 +410,8 @@ impl<
 ///
 /// Returns [`MotionError::PathTooShort`] for fewer than two waypoints,
 /// [`MotionError::SegmentCountMismatch`] when `durations` is not one shorter than `waypoints`,
-/// [`MotionError::NonFinite`] for a waypoint that is not finite, and
+/// [`MotionError::NonFinite`] for a waypoint that is not finite or a computed duration that
+/// overflows, and
 /// [`MotionError::DurationNotPositive`] when the speed is not above zero or when two waypoints in a
 /// row sit in the same place — a segment covering no distance has no sensible duration.
 ///
@@ -454,7 +455,11 @@ pub fn durations_from_average_speed<const DIMENSION: usize, T: Numeric>(
         if distance <= T::ZERO {
             return Err(MotionError::DurationNotPositive);
         }
-        *slot = distance / average_speed;
+        let duration = distance / average_speed;
+        if !duration.is_finite() {
+            return Err(MotionError::NonFinite);
+        }
+        *slot = duration;
     }
     Ok(())
 }
