@@ -60,6 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `durations_from_average_speed` returns `MotionError::NonFinite` when finite inputs overflow the
+  computed segment duration, instead of succeeding with an infinite duration.
 - `GridGeometry::cell_of` returns `None` for a NaN coordinate, not cell `(0, 0)`, so a NaN point no
   longer reads or marks that cell.
 - **`Hessian` no longer marks entries with NaN.** `Hessian::evaluate` computes each entry of the
