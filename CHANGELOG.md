@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `MinimizationReport::try_covariance` and `MinimizationReport::try_unscaled_covariance` return the
+  parameter covariance `s²·(JᵀJ)⁻¹` and `(JᵀJ)⁻¹` after a `LevenbergMarquardt` or `GaussNewton` fit,
+  so a curve fit can say how well the data determine each parameter (#218).
 - `Cholesky::log_determinant`, the sum of `2·ln L[i][i]`, which stays finite where `determinant`
   overflows, plus `Cholesky::rank_one_update` and `Cholesky::try_rank_one_downdate` for O(N²)
   updates of a factor (#210).
