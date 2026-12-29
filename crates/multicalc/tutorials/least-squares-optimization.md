@@ -31,7 +31,14 @@ let report = LevenbergMarquardt::<AutoDiffMulti>::default()
     .minimize(&residuals, &[80.0, -0.3])
     .unwrap();
 // report.solution ~ [100.0, -0.693]; report.termination says which test converged
+
+// The square roots of the covariance diagonal are the standard errors of a and b.
+let covariance = report.try_covariance().unwrap();
+assert!(covariance[(0, 0)].sqrt() < 1e-6);
 ```
+
+`try_covariance` estimates the noise from the residuals, so it needs more residuals than parameters.
+If the residuals are already divided by their standard deviations, use `try_unscaled_covariance`.
 
 `GaussNewton` has the same API. For a linear least-squares fit, use the QR factorization from
 [Linear algebra](linear-algebra.md).

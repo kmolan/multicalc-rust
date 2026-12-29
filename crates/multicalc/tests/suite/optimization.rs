@@ -482,3 +482,136 @@ fn solvers_accept_a_finite_difference_backend() {
         "{gauss_newton:?}"
     );
 }
+
+// ----- Parameter covariance -----
+
+/// Residuals `a + b*t - y` of a straight line through five noisy points.
+struct NoisyLine;
+
+const LINE_TIMES: [f64; 5] = [1.0, 2.0, 3.0, 4.0, 5.0];
+const LINE_VALUES: [f64; 5] = [2.9, 5.2, 6.8, 9.3, 10.8];
+
+impl VectorFn<2, 5> for NoisyLine {
+    fn eval<S: Numeric>(&self, line: &[S; 2]) -> [S; 5] {
+        core::array::from_fn(|i| {
+            line[0] + line[1] * S::from_f64(LINE_TIMES[i]) - S::from_f64(LINE_VALUES[i])
+        })
+    }
+}
+
+/// The textbook covariance of `(intercept, slope)` for that line.
+fn line_covariance() -> [[f64; 2]; 2] {
+    let count = LINE_TIMES.len() as f64;
+    let mean_time = LINE_TIMES.iter().sum::<f64>() / count;
+    let mean_value = LINE_VALUES.iter().sum::<f64>() / count;
+    let points = || LINE_TIMES.iter().zip(LINE_VALUES.iter());
+    let time_spread: f64 = LINE_TIMES.iter().map(|t| (t - mean_time).powi(2)).sum();
+    let slope = points()
+        .map(|(t, y)| (t - mean_time) * (y - mean_value))
+        .sum::<f64>()
+        / time_spread;
+    let intercept = mean_value - slope * mean_time;
+    let variance = points()
+        .map(|(t, y)| (y - intercept - slope * t).powi(2))
+        .sum::<f64>()
+        / (count - 2.0);
+    let cross = -variance * mean_time / time_spread;
+    [
+        [
+            variance * (1.0 / count + mean_time * mean_time / time_spread),
+            cross,
+        ],
+        [cross, variance / time_spread],
+    ]
+}
+
+#[test]
+fn covariance_of_a_line_fit_matches_the_closed_form() {
+    let expected = line_covariance();
+    let reports = [
+        LevenbergMarquardt::new()
+            .minimize(&NoisyLine, &[0.0, 0.0])
+            .unwrap(),
+        GaussNewton::new()
+            .minimize(&NoisyLine, &[0.0, 0.0])
+            .unwrap(),
+    ];
+    for report in reports {
+        let covariance = report.try_covariance().unwrap();
+        for (row, expected_row) in expected.iter().enumerate() {
+            for (col, &entry) in expected_row.iter().enumerate() {
+                assert!((covariance[(row, col)] - entry).abs() < 1e-12);
+            }
+        }
+    }
+}
+
+#[test]
+fn unscaled_covariance_inverts_the_normal_matrix_of_a_nonlinear_fit() {
+    // a*e^(b*t) + c with noise, so the residual stays nonzero at the solution.
+    let decay = scalar_fn_vec!(|point: &[f64; 3]| [
+        constant(-10.1) + point[0] + point[2],
+        constant(-6.9) + point[0] * point[1].exp() + point[2],
+        constant(-5.2) + point[0] * (constant(2.0) * point[1]).exp() + point[2],
+        constant(-3.9) + point[0] * (constant(3.0) * point[1]).exp() + point[2],
+        constant(-3.4) + point[0] * (constant(4.0) * point[1]).exp() + point[2],
+    ]);
+    let report = LevenbergMarquardt::new()
+        .minimize(&decay, &[8.0, -0.5, 2.0])
+        .unwrap();
+    let unscaled = report.try_unscaled_covariance().unwrap();
+    let jacobian = Jacobian::<AutoDiffMulti>::default()
+        .evaluate(&decay, &report.solution)
+        .unwrap();
+    let product = jacobian.transpose() * jacobian * unscaled;
+    for row in 0..3 {
+        for col in 0..3 {
+            let identity = if row == col { 1.0 } else { 0.0 };
+            assert!((product[(row, col)] - identity).abs() < 1e-6);
+        }
+    }
+}
+
+#[test]
+fn unscaled_covariance_inverts_the_normal_matrix_f32() {
+    let report = GaussNewton::<AutoDiffMulti<f32>>::default()
+        .minimize(&NoisyLine, &[0.0_f32, 0.0])
+        .unwrap();
+    let unscaled = report.try_unscaled_covariance().unwrap();
+    let jacobian = Jacobian::<AutoDiffMulti<f32>>::default()
+        .evaluate(&NoisyLine, &report.solution)
+        .unwrap();
+    let product = jacobian.transpose() * jacobian * unscaled;
+    for row in 0..2 {
+        for col in 0..2 {
+            let identity = if row == col { 1.0 } else { 0.0 };
+            assert!((product[(row, col)] - identity).abs() < 1e-4);
+        }
+    }
+}
+
+#[test]
+fn covariance_needs_more_residuals_than_parameters() {
+    let square =
+        scalar_fn_vec!(|point: &[f64; 2]| [constant(-1.0) + point[0], constant(-2.0) + point[1]]);
+    let report = LevenbergMarquardt::new()
+        .minimize(&square, &[0.0, 0.0])
+        .unwrap();
+    assert_eq!(report.try_covariance(), Err(LinalgError::Underdetermined));
+    assert!(report.try_unscaled_covariance().is_ok());
+}
+
+#[test]
+fn covariance_of_a_rank_deficient_fit_is_singular() {
+    // Only the sum of the two parameters is determined.
+    let sum_only = scalar_fn_vec!(|point: &[f64; 2]| [
+        constant(-1.0) + point[0] + point[1],
+        constant(-2.0) + point[0] + point[1],
+        constant(-4.0) + point[0] + point[1],
+    ]);
+    let report = LevenbergMarquardt::new()
+        .minimize(&sum_only, &[0.0, 0.0])
+        .unwrap();
+    assert_eq!(report.try_covariance(), Err(LinalgError::Singular));
+    assert_eq!(report.try_unscaled_covariance(), Err(LinalgError::Singular));
+}
