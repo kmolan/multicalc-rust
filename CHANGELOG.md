@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Scalar compound assignment on vectors and matrices.** `Vector` and `Matrix` now implement
+  `MulAssign<T>` and `DivAssign<T>` for in-place scalar scaling. (#384)
 - `MinimizationReport::try_covariance` and `MinimizationReport::try_unscaled_covariance` return the
   parameter covariance `s²·(JᵀJ)⁻¹` and `(JᵀJ)⁻¹` after a `LevenbergMarquardt` or `GaussNewton` fit,
   so a curve fit can say how well the data determine each parameter (#218).
