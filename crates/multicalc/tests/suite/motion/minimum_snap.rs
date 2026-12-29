@@ -284,6 +284,17 @@ fn durations_from_average_speed_covers_the_path() {
     );
 }
 
+#[test]
+fn durations_from_average_speed_rejects_overflowing_duration() {
+    let points = [Vector::new([0.0_f64]), Vector::new([1.0_f64])];
+    let mut durations = [0.0_f64; 1];
+
+    assert_eq!(
+        durations_from_average_speed(&points, 1e-309, &mut durations).err(),
+        Some(MotionError::NonFinite)
+    );
+}
+
 // ---- at single precision -----------------------------------------------------
 
 #[test]
