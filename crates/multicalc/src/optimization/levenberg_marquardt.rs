@@ -7,7 +7,9 @@ use crate::numerical_derivative::AutoDiffMulti;
 use crate::numerical_derivative::DerivatorMultiVariable;
 use crate::numerical_derivative::Jacobian;
 use crate::optimization::trust_region::determine_lambda_and_parameter_update;
-use crate::optimization::{MinimizationReport, TerminationReason, is_finite, report};
+use crate::optimization::{
+    JacobianFactor, MinimizationReport, TerminationReason, is_finite, report,
+};
 use crate::scalar::{Numeric, VectorFn};
 
 /// Safety cap on the trust-region retries within one outer iteration; the `xtol` test ends the
@@ -169,6 +171,11 @@ impl<D: DerivatorMultiVariable> LevenbergMarquardt<D> {
                 return Err(SolveError::NonFinite);
             }
             let dls = PivotedQr::decompose(j)?.into_damped(Vector::new(residuals));
+            let factor = JacobianFactor {
+                triangular: dls.triangular,
+                permutation: dls.permutation,
+                residual_count: M,
+            };
 
             if first {
                 for (slot, &column_norm) in diag.iter_mut().zip(dls.column_norms.iter()) {
@@ -187,7 +194,13 @@ impl<D: DerivatorMultiVariable> LevenbergMarquardt<D> {
 
             // Gradient convergence test.
             if dls.max_a_t_b_scaled(fnorm) <= self.gtol {
-                return Ok(report(x, fnorm, evaluations, TerminationReason::Gtol));
+                return Ok(report(
+                    x,
+                    fnorm,
+                    evaluations,
+                    TerminationReason::Gtol,
+                    factor,
+                ));
             }
 
             // Grow the scaling by the current column norms.
@@ -268,10 +281,22 @@ impl<D: DerivatorMultiVariable> LevenbergMarquardt<D> {
 
                 // Convergence tests.
                 if actred.abs() <= self.ftol && prered <= self.ftol && half * ratio <= one {
-                    return Ok(report(x, fnorm, evaluations, TerminationReason::Ftol));
+                    return Ok(report(
+                        x,
+                        fnorm,
+                        evaluations,
+                        TerminationReason::Ftol,
+                        factor,
+                    ));
                 }
                 if delta <= self.xtol * xnorm {
-                    return Ok(report(x, fnorm, evaluations, TerminationReason::Xtol));
+                    return Ok(report(
+                        x,
+                        fnorm,
+                        evaluations,
+                        TerminationReason::Xtol,
+                        factor,
+                    ));
                 }
 
                 if accepted {

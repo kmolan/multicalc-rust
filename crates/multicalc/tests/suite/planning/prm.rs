@@ -277,3 +277,25 @@ fn bad_endpoints_and_settings_report_themselves() {
         Some(PlanningError::NonFinite)
     );
 }
+
+#[test]
+fn every_roadmap_edge_is_readable_and_costed_by_its_endpoints_f64() {
+    let space = empty_box();
+    let mut workspace: Workspace = PrmWorkspace::new();
+    let mut source = Pcg32::new(SEED);
+    roadmap()
+        .try_build(&space, &anywhere, &mut source, &mut workspace)
+        .unwrap();
+
+    for index in 0..workspace.edge_count() {
+        let (from, into, cost) = workspace.edge(index).unwrap();
+        assert!(from < workspace.node_count(), "{from}");
+        assert!(into < workspace.node_count(), "{into}");
+        let expected = space.distance(
+            &workspace.node_state(from).unwrap(),
+            &workspace.node_state(into).unwrap(),
+        );
+        assert!((cost - expected).abs() < 1e-12, "{cost} vs {expected}");
+    }
+    assert_eq!(workspace.edge(workspace.edge_count()), None);
+}

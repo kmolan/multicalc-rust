@@ -360,7 +360,7 @@ footer a:hover { color: var(--text-primary); }
       </table>
     </div>
     <p class="note-line">Host and QEMU run in CI. Silicon runs on real boards. <code>.text</code> and peak stack are for the release smoke binary at <code>f64</code>; a PR fails at +10%.</p>
-    <p class="note-line">The robot apps on silicon need more. On the Nucleo-F411RE: <code>arm</code> 31 KB of stack and 159 KB of flash, <code>drone</code> 8 KB and 97 KB, <code>mobile_and_policy</code> 2.7 KB and 150 KB. The <code>Dual</code> and <code>f64</code> Franka frames set the <code>arm</code> stack. No app uses a heap.</p>
+    <p class="note-line">The robot apps on silicon need more. On the Nucleo-F411RE: <code>arm</code> 31 KB of stack and 204 KB of flash, <code>drone</code> 8 KB and 99 KB, <code>mobile_and_policy</code> 2.7 KB and 156 KB. The <code>Dual</code> and <code>f64</code> Franka frames set the <code>arm</code> stack. No app uses a heap.</p>
   </div>
 </section>
 
@@ -464,19 +464,19 @@ const BOARDS = ["Nucleo-F411RE", "Pico 2", "XIAO ESP32-C3"];
 
 // benchmarks/silicon.md, best of seven, microseconds. The PID check times 101 updates; shown per update.
 const SILICON = [
-  { label: "Franka arm tick", scalar: "f32", values: [700.98, 874.30, 7100] },
-  { label: "Skydio X2 tick", scalar: "f32", values: [1860, 2230, 16400] },
-  { label: "X2 attitude and mixer", scalar: "f32", values: [16.06, 73.81, 296.95] },
-  { label: "Mobile-robot tick", scalar: "f32", values: [895.44, 761.30, 1930] },
-  { label: "MLP policy 22→64→64→4", scalar: "f32", values: [531.81, 1670, 6120] },
-  { label: "MLP policy 22→64→64→4", scalar: "f64", values: [16470, 15290, 10640] },
-  { label: "Franka RNEA", scalar: "f64", values: [12180, 9160, 7320] },
-  { label: "Franka CRBA", scalar: "f64", values: [11480, 8540, 6770] },
-  { label: "Franka ABA", scalar: "f64", values: [15990, 12880, 10460] },
-  { label: "Franka ∂τ/∂q̈, one RNEA pass", scalar: "Dual<f64>", values: [30790, 22610, 19170] },
-  { label: "SVD, 3×3", scalar: "f64", values: [1140, 854.26, 726.35] },
-  { label: "PID update", scalar: "f64", values: [3030 / 101, 1680 / 101, 1610 / 101] },
-  { label: "Autodiff derivative", scalar: "f64", values: [1.79, 11.21, 3.43] },
+  { label: "Franka arm tick", scalar: "f32", values: [428.16, 494.94, 5874] },
+  { label: "Skydio X2 tick", scalar: "f32", values: [653.23, 1454, 4765] },
+  { label: "X2 attitude and mixer", scalar: "f32", values: [15.7, 11.67, 207.31] },
+  { label: "Mobile-robot tick", scalar: "f32", values: [90.96, 88.9, 1205] },
+  { label: "MLP policy 22→64→64→4", scalar: "f32", values: [420.55, 2531, 5914] },
+  { label: "MLP policy 22→64→64→4", scalar: "f64", values: [15982, 14668, 10427] },
+  { label: "Franka RNEA", scalar: "f64", values: [10222, 7918, 6452] },
+  { label: "Franka CRBA", scalar: "f64", values: [8407, 6135, 5165] },
+  { label: "Franka ABA", scalar: "f64", values: [13528, 12073, 9376] },
+  { label: "Franka ∂τ/∂q̈, one RNEA pass", scalar: "Dual<f64>", values: [24722, 19490, 14235] },
+  { label: "SVD, 3×3", scalar: "f64", values: [1121, 663.08, 729.05] },
+  { label: "PID update", scalar: "f64", values: [2625 / 101, 1467 / 101, 1390 / 101] },
+  { label: "Autodiff derivative", scalar: "f64", values: [1.67, 0.98, 3.45] },
 ];
 
 // f32 runs on the FPU of the two Arm boards and in software on the XIAO.

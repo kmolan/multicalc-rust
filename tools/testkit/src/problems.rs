@@ -44,6 +44,21 @@ impl VectorFn<2, 2> for Rosenbrock {
     }
 }
 
+/// N-dimensional Rosenbrock objective with minimum zero at the all-ones point.
+pub struct RosenbrockObjective;
+
+impl<const N: usize> ScalarFnN<N> for RosenbrockObjective {
+    fn eval<S: Numeric>(&self, point: &[S; N]) -> S {
+        let mut sum = S::ZERO;
+        for (&first, &second) in point.iter().zip(point.iter().skip(1)) {
+            let residual = second - first * first;
+            let offset = S::ONE - first;
+            sum += S::HUNDRED * residual * residual + offset * offset;
+        }
+        sum
+    }
+}
+
 /// Moré-Garbow-Hillstrom trigonometric function (problem 26) in six variables.
 /// Its global minimum is zero.
 pub struct Trigonometric6;

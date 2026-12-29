@@ -289,6 +289,27 @@ fn reset_clears_the_measurement_history() {
     );
 }
 
+#[test]
+fn getters_return_the_configured_values() {
+    let mut controller = Pid::new(2.0_f64, 0.5, 0.1, 0.01).unwrap();
+    assert_eq!(controller.proportional_gain(), 2.0);
+    assert_eq!(controller.integral_gain(), 0.5);
+    assert_eq!(controller.derivative_gain(), 0.1);
+    assert_eq!(controller.timestep(), 0.01);
+    assert_eq!(
+        controller.output_limits(),
+        (f64::NEG_INFINITY, f64::INFINITY)
+    );
+
+    controller = controller.with_output_limits(-3.0, 4.0).unwrap();
+    assert_eq!(controller.output_limits(), (-3.0, 4.0));
+
+    controller.set_gains(1.0, 0.2, 0.05).unwrap();
+    assert_eq!(controller.proportional_gain(), 1.0);
+    assert_eq!(controller.integral_gain(), 0.2);
+    assert_eq!(controller.derivative_gain(), 0.05);
+}
+
 // One `update` step (after seeding the derivative history), as a function of the setpoint.
 fn output_of_one_step<T: Numeric>(setpoint: T) -> T {
     let proportional_gain = T::from_f64(2.0);

@@ -154,6 +154,20 @@ fn so3_exp_log_roundtrip() {
 }
 
 #[test]
+fn so3_exp_of_negation_is_transpose() {
+    for rotation_vector in [
+        Vector::new([0.003, -0.002, 0.005]),
+        Vector::new([1e-6, 0.0, 0.0]),
+    ] {
+        assert_entries_close(
+            SO3::exp(-rotation_vector).to_matrix(),
+            SO3::exp(rotation_vector).to_matrix().transpose(),
+            1e-16,
+        );
+    }
+}
+
+#[test]
 fn so3_adjoint_identity() {
     let mut rng = StdRng::seed_from_u64(3);
     for _ in 0..200 {
@@ -563,6 +577,45 @@ fn so2_normalized_removes_composition_drift() {
     // Scaling the normalized components to reconstruct the input.
     assert!((normalized_c * drifted_norm - drifted_c).abs() <= tolerance);
     assert!((normalized_s * drifted_norm - drifted_s).abs() <= tolerance);
+}
+
+#[test]
+fn se2_normalized_removes_composition_drift() {
+    let step = SE2::<f64>::from_parts(SO2::from_angle(0.3), Vector::new([0.1, 0.0]));
+    let mut pose = SE2::<f64>::identity();
+
+    for _ in 0..10_000 {
+        pose = pose.compose(step);
+    }
+
+    let tolerance = <f64 as multicalc::Numeric>::EPSILON;
+    let drifted_norm = pose.rotation().norm();
+    assert!((drifted_norm - 1.0).abs() > tolerance);
+
+    let normalized = pose.normalized();
+    assert!((normalized.rotation().norm() - 1.0).abs() <= tolerance);
+    assert_eq!(normalized.translation(), pose.translation());
+}
+
+#[test]
+fn se3_normalized_removes_composition_drift() {
+    let step = SE3::<f64>::from_parts(
+        SO3::exp(Vector::new([0.3, 0.2, 0.1])),
+        Vector::new([0.1, 0.0, 0.05]),
+    );
+    let mut pose = SE3::<f64>::identity();
+
+    for _ in 0..10_000 {
+        pose = pose.compose(step);
+    }
+
+    let tolerance = 4.0 * <f64 as multicalc::Numeric>::EPSILON;
+    let drifted_norm = pose.rotation().quaternion().norm();
+    assert!((drifted_norm - 1.0).abs() > tolerance);
+
+    let normalized = pose.normalized();
+    assert!((normalized.rotation().quaternion().norm() - 1.0).abs() <= tolerance);
+    assert_eq!(normalized.translation(), pose.translation());
 }
 
 #[test]
@@ -1527,4 +1580,21 @@ fn q_matrix_se3_c5_threshold() {
 
     assert_entries_close(q_block(RHO, threshold_hi), matrix_hi, 1e-13);
     assert_entries_close(q_block(RHO, threshold_lo), matrix_lo, 1e-13);
+}
+
+#[test]
+fn se2_reports_non_finite_components() {
+    assert!(SE2::<f64>::identity().is_finite());
+    assert!(!SE2::from_parts(SO2::from_angle(f64::NAN), Vector::zeros()).is_finite());
+    assert!(!SE2::from_parts(SO2::identity(), Vector::new([f64::NAN, 0.0])).is_finite());
+    assert!(!SE2::from_parts(SO2::identity(), Vector::new([0.0, f64::INFINITY])).is_finite());
+}
+
+#[test]
+fn se3_reports_non_finite_components() {
+    assert!(SE3::<f64>::identity().is_finite());
+    let non_finite_rotation = SO3::exp(Vector::new([f64::NAN, 0.0, 0.0]));
+    assert!(!SE3::from_parts(non_finite_rotation, Vector::zeros()).is_finite());
+    assert!(!SE3::from_parts(SO3::identity(), Vector::new([f64::NAN, 0.0, 0.0])).is_finite());
+    assert!(!SE3::from_parts(SO3::identity(), Vector::new([0.0, 0.0, f64::INFINITY])).is_finite());
 }

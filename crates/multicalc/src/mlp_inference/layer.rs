@@ -189,16 +189,70 @@ impl<'data, const OUTPUT: usize, const INPUT: usize, T: Numeric> Layer<'data, OU
     /// ```
     #[inline]
     pub fn forward(&self, input: VectorView<'_, INPUT, T>) -> Vector<OUTPUT, T> {
-        Vector::from_fn(|row_index| {
-            let weighted_sum = self
-                .weights
-                .try_row(row_index)
-                .map_or(T::ZERO, |row| row.dot(input));
-
-            let bias = self.biases.try_get(row_index).copied().unwrap_or(T::ZERO);
-
-            self.activation.apply(weighted_sum + bias)
-        })
+        let mut output = Vector::<OUTPUT, T>::zeros();
+        let mut row_index = 0;
+        // Four rows share each input read; each row sums in index order, as `dot` does.
+        if let Some(inputs) = input.as_contiguous_slice() {
+            while row_index + 4 <= OUTPUT {
+                let row = |step: usize| {
+                    self.weights
+                        .try_row(row_index + step)
+                        .ok()
+                        .and_then(VectorView::as_contiguous_slice)
+                };
+                let (Some(first), Some(second), Some(third), Some(fourth)) =
+                    (row(0), row(1), row(2), row(3))
+                else {
+                    break;
+                };
+                let mut sums = [T::ZERO; 4];
+                for ((((first_weight, second_weight), third_weight), fourth_weight), input_value) in
+                    first.iter().zip(second).zip(third).zip(fourth).zip(inputs)
+                {
+                    sums[0] += *first_weight * *input_value;
+                    sums[1] += *second_weight * *input_value;
+                    sums[2] += *third_weight * *input_value;
+                    sums[3] += *fourth_weight * *input_value;
+                }
+                for (step, sum) in sums.into_iter().enumerate() {
+                    if let Some(slot) = output.get_mut(row_index + step) {
+                        *slot = sum;
+                    }
+                }
+                row_index += 4;
+            }
+        }
+        for remaining in row_index..OUTPUT {
+            if let Some(slot) = output.get_mut(remaining) {
+                *slot = self
+                    .weights
+                    .try_row(remaining)
+                    .map_or(T::ZERO, |row| row.dot(input));
+            }
+        }
+        for index in 0..OUTPUT {
+            if let Some(slot) = output.get_mut(index) {
+                *slot += self.biases.try_get(index).copied().unwrap_or(T::ZERO);
+            }
+        }
+        match self.activation {
+            Activation::Relu => {
+                for index in 0..OUTPUT {
+                    if let Some(slot) = output.get_mut(index) {
+                        *slot = Activation::Relu.apply(*slot);
+                    }
+                }
+            }
+            Activation::Tanh => {
+                for index in 0..OUTPUT {
+                    if let Some(slot) = output.get_mut(index) {
+                        *slot = slot.tanh();
+                    }
+                }
+            }
+            Activation::Identity => {}
+        }
+        output
     }
 
     /// [`forward`](Self::forward), refusing an observation that is not finite.

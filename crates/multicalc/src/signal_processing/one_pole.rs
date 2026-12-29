@@ -52,6 +52,8 @@ use crate::scalar::Numeric;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct OnePoleLowPass<T: Numeric = f64> {
     smoothing: T,
+    /// `1 − smoothing`.
+    complement: T,
     state: T,
     initialized: bool,
 }
@@ -70,6 +72,7 @@ impl<T: Numeric> OnePoleLowPass<T> {
         }
         Ok(Self {
             smoothing,
+            complement: T::ONE - smoothing,
             state: T::ZERO,
             initialized: false,
         })
@@ -104,7 +107,7 @@ impl<T: Numeric> OnePoleLowPass<T> {
     #[must_use]
     pub fn filter(&mut self, input: T) -> T {
         if self.initialized {
-            self.state = self.smoothing * input + (T::ONE - self.smoothing) * self.state;
+            self.state = self.smoothing * input + self.complement * self.state;
         } else {
             self.state = input;
             self.initialized = true;

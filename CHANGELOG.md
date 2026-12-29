@@ -11,6 +11,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Scalar compound assignment on vectors and matrices.** `Vector` and `Matrix` now implement
   `MulAssign<T>` and `DivAssign<T>` for in-place scalar scaling. (#384)
+- `MinimizationReport::try_covariance` and `MinimizationReport::try_unscaled_covariance` return the
+  parameter covariance `s²·(JᵀJ)⁻¹` and `(JᵀJ)⁻¹` after a `LevenbergMarquardt` or `GaussNewton` fit,
+  so a curve fit can say how well the data determine each parameter (#218).
+- `Cholesky::log_determinant`, the sum of `2·ln L[i][i]`, which stays finite where `determinant`
+  overflows, plus `Cholesky::rank_one_update` and `Cholesky::try_rank_one_downdate` for O(N²)
+  updates of a factor (#210).
+- Tape-based reverse-mode automatic differentiation behind the `alloc` feature: `Tape`, `TapeVar`,
+  and `Adjoints` (implementing `Numeric` and `Primal`), plus one-call `gradient` and
+  `value_and_gradient` helpers for O(1)-pass gradients of many-input functions (#47).
+- `SE2::normalized` and `SE3::normalized` renormalize the rotation part and keep the translation, removing the drift a long composition chain adds (#377).
+- `LogOddsGrid::belief_at_point` returns a world point's belief, or `None` off the grid, as
+  `CostGrid::cost_at` does for cost (#380).
+- `PrmWorkspace::edge` returns one roadmap edge as `(from, to, cost)`, or `None` past `edge_count()`, so callers can inspect the PRM graph (#381).
+- `JointDescription::effort_limit` and `JointDescription::velocity_limit` return the URDF `<limit>` `effort` and `velocity`, `None` when absent or for MJCF (#382).
+- `Pid::proportional_gain`, `Pid::integral_gain`, `Pid::derivative_gain`, `Pid::timestep` and `Pid::output_limits` return the configured gains, timestep and `(minimum, maximum)` output limits, so callers can log or check them.
+- `Rk45`, `Rk4`, `Bisection` and `Brent` derive `Debug`, `Clone`, `Copy` and `PartialEq`, like the other configuration types, so a configured solver can be printed, compared and copied; `Rk4` also derives `Default` (#385).
 - `Svd::numerical_rank`: the rank at the default cutoff `max(M, N) · ε · σ_max` that
   `pseudo_inverse` and `solve` use, so callers no longer pick a tolerance for `rank`.
 - **Model setters and getters on the Kalman filters.** `KalmanFilter::set_covariance` and
@@ -21,9 +37,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   @Thiago316316 (#212)
 - **Heap-backed Hessian.** With the `alloc` feature, `Hessian::evaluate_on_heap` returns the
   Hessian as a `Vec<Vec<_>>`, so a large result does not live on the stack. @Thiago316316 (#219)
+- `MahonyFilter::proportional_gain` and `integral_gain`, and `MadgwickFilter::correction_gain` and
+  `bias_gain`, read back the gains set by the `with_*` builders (#379).
+- `Numeric::sin_cos` gives you `(sin, cos)` in one call. On `f32` and `Dual<f32>` both come out
+  of one range reduction, so a rotation from an angle costs one trig call instead of two.
+- `Twist::is_finite`, `Wrench::is_finite`, `Quaternion::is_finite`, `SE2::is_finite` and
+  `SE3::is_finite` report whether every stored number is finite, so a non-finite value is rejected
+  before it reaches a control loop (#376).
+
+### Changed
+
+- `f32` `sin` and `cos` don't go through `libm` anymore. They use a Cody–Waite reduction and the
+  Cephes polynomials, all in `f32`, and stay within 2 ulp up to |x| = 4 (I swept every `f32` in
+  that range). Bigger inputs still fall back to `libm`. `libm`'s `sinf` works in soft `f64`, which
+  was the biggest single cost of the trig-heavy ticks on a Cortex-M4F.
+- Faster on silicon. On the Nucleo-F411RE: mobile-robot tick 895 µs → 91 µs; Skydio X2 control
+  tick 1.86 ms → 0.65 ms; Franka control tick 0.70 ms → 0.43 ms; `f32` MLP policy 0.53 ms →
+  0.42 ms; Franka IK 151 ms → 30 ms; 101 PID updates 3.03 ms → 2.62 ms; CRBA 11.49 ms → 8.41 ms;
+  the `Dual` RNEA column 30.79 ms → 24.72 ms. The Nucleo-H753ZI apps now build for the Cortex-M7,
+  so `f64` runs on its double-precision FPU there (RNEA 2.07 ms → 0.11 ms).
+- A few results can move in the last bit or two: `Pid`, RNEA, CRBA, ABA, the ESKF and EKF
+  covariance updates, IK (one solve per step, and Cholesky when no damping is needed) and
+  `Quaternion::transform_point` (now the Rodrigues form) use cheaper forms that are equal in exact
+  arithmetic.
+- `ErrorStateKalmanFilter::new` stores `(P + Pᵀ)/2`, so an asymmetric initial covariance comes
+  back symmetric from `covariance()`.
 
 ### Fixed
 
+- `durations_from_average_speed` returns `MotionError::NonFinite` when finite inputs overflow the
+  computed segment duration, instead of succeeding with an infinite duration.
+- `GridGeometry::cell_of` returns `None` for a NaN coordinate, not cell `(0, 0)`, so a NaN point no
+  longer reads or marks that cell.
 - **`Hessian` no longer marks entries with NaN.** `Hessian::evaluate` computes each entry of the
   upper triangle once and mirrors it, in place of a NaN sentinel for the entries not yet computed.
   @Thiago316316 (#219)

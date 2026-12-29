@@ -211,4 +211,18 @@ impl<T: Numeric> MahonyFilter<T> {
     pub fn gyroscope_bias(&self) -> Vector3D<T> {
         self.gyroscope_bias
     }
+
+    /// Proportional gain toward the sensors, 1/s.
+    #[inline]
+    #[must_use]
+    pub fn proportional_gain(&self) -> T {
+        self.proportional_gain
+    }
+
+    /// Integral gain of the bias: `ḃ = −k_I·e`, 1/s².
+    #[inline]
+    #[must_use]
+    pub fn integral_gain(&self) -> T {
+        self.integral_gain
+    }
 }

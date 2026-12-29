@@ -80,6 +80,7 @@ application:
 | `SpatialInertia::bias_wrench` | The velocity-product term `v ×* (I·v)`, as RNEA needs it. |
 | `SpatialInertia::kinetic_energy` | `½·vᵀ·I·v`. |
 | `SpatialInertia::combined` | The inertia of two rigidly attached bodies. |
+| `Twist::is_finite`, `Wrench::is_finite`, `Quaternion::is_finite`, `SE2::is_finite`, `SE3::is_finite` | `true` when every stored number is finite, so a NaN or infinity is rejected before it reaches a control loop. |
 
 ```rust
 use multicalc::linear_algebra::Vector;

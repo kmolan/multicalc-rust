@@ -591,12 +591,13 @@ fn weighted_pseudo_inverse_produces_the_wanted_twist() {
 
 #[test]
 fn heavier_joints_move_less() {
-    let tree = spatial_arm::<f64>();
+    // Redundant: with a square full-rank `J`, `W⁻¹·Jᵀ·(J·W⁻¹·Jᵀ)⁻¹ = J⁻¹` for every `W`.
+    let tree = redundant_arm::<f64>(None);
     let jacobian = tree
-        .geometric_jacobian_at(&generic_readings(), 6, JacobianFrame::World)
+        .geometric_jacobian_at(&redundant_readings(), 7, JacobianFrame::World)
         .unwrap();
 
-    let rates = Vector::new([0.4, -0.2, 0.7, 0.1, -0.5, 0.3, 0.0]);
+    let rates = Vector::new([0.4, -0.2, 0.7, 0.1, -0.5, 0.3, 0.2, 0.0]);
     let wanted = jacobian.tool_twist(&rates).to_vector();
 
     let uniform = Vector::from_fn(|_| 1.0);

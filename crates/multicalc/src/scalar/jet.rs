@@ -202,7 +202,7 @@ impl<T: Numeric, const N: usize> Jet<T, N> {
     /// `sin` and `cos` of the jet, computed together (each recurrence needs the other).
     #[inline]
     #[must_use]
-    fn sin_cos(self) -> (Self, Self) {
+    fn sin_cos_series(self) -> (Self, Self) {
         let coeffs = &self.coeffs;
         let mut sin_coeffs = [T::ZERO; N];
         let mut cos_coeffs = [T::ZERO; N];
@@ -331,17 +331,22 @@ impl<T: Numeric, const N: usize> Numeric for Jet<T, N> {
 
     #[inline]
     fn sin(self) -> Self {
-        self.sin_cos().0
+        self.sin_cos_series().0
     }
 
     #[inline]
     fn cos(self) -> Self {
-        self.sin_cos().1
+        self.sin_cos_series().1
+    }
+
+    #[inline]
+    fn sin_cos(self) -> (Self, Self) {
+        self.sin_cos_series()
     }
 
     #[inline]
     fn tan(self) -> Self {
-        let (sin, cos) = self.sin_cos();
+        let (sin, cos) = self.sin_cos_series();
         sin / cos
     }
 

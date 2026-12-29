@@ -70,3 +70,15 @@ impl<T: Numeric + Primal, const N: usize> Primal for Jet<T, N> {
         self.value().to_f32()
     }
 }
+
+#[cfg(feature = "alloc")]
+#[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+impl<T: Numeric + Primal> Primal for crate::scalar::TapeVar<'_, T> {
+    fn to_f64(&self) -> f64 {
+        self.value().to_f64()
+    }
+
+    fn to_f32(&self) -> f32 {
+        self.value().to_f32()
+    }
+}

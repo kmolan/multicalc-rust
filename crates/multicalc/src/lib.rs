@@ -26,6 +26,11 @@ pub use scalar::HyperDual;
 /// Jet (truncated Taylor series) giving exact derivatives to arbitrary order (it implements [`Numeric`]).
 pub use scalar::Jet;
 
+/// Tape-based reverse-mode automatic differentiation for exact many-input gradients (`alloc` only).
+#[cfg(feature = "alloc")]
+#[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+pub use scalar::{Adjoints, Tape, TapeVar};
+
 /// Scalar-function abstraction evaluable at any [`Numeric`] scalar, so one formula drives both
 /// finite differences and autodiff.
 pub use scalar::{ScalarFn, ScalarFnN, VectorFn};
@@ -43,6 +48,11 @@ pub use numerical_derivative::{
 
 /// One-call derivatives, needing no imported trait and no configured backend.
 pub use numerical_derivative::{derivative, partial, second_derivative};
+
+/// One-call reverse-mode gradient and value-and-gradient (`alloc` only).
+#[cfg(feature = "alloc")]
+#[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+pub use numerical_derivative::{gradient, value_and_gradient};
 
 /// Integration: the iterative and Gaussian-quadrature backends and their shared traits.
 pub use numerical_integration::{

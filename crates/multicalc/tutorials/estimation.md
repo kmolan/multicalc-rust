@@ -341,12 +341,12 @@ accelerometer (down) and the magnetometer (north). They differ in the correction
 - `MahonyFilter`: a PI correction, proportional to the error. `with_proportional_gain` (default 1) is
   the proportional term. `with_integral_gain` (default 0.1) integrates the correction into the bias
   estimate. If the integral gain is zero, the filter estimates no bias and keeps a small steady tilt
-  when the gyroscope has a bias.
+  when the gyroscope has a bias. `proportional_gain()` and `integral_gain()` read the gains.
 - `MadgwickFilter`: a correction of fixed magnitude along the normalized error direction.
   `with_correction_gain` (rad/s, default 0.1) is the full tuning: the rate at which the filter moves
   toward the sensors, the same for a 1° error and a 90° error. `with_bias_gain` (default 0.01) sets
   how much of that correction goes into the bias. Set it to zero for the published filter, which
-  estimates no bias.
+  estimates no bias. `correction_gain()` and `bias_gain()` read the gains.
 
 Common to both:
 

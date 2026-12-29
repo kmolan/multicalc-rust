@@ -5,7 +5,9 @@ use core::hint::black_box;
 
 use multicalc::control::{ComputedTorqueController, JointReference};
 use multicalc::dynamics::{ArticulatedBody, MomentumObserver};
-use multicalc::kinematics::{Joint, JointParent, KinematicTree};
+use multicalc::kinematics::{
+    InverseKinematics, InverseKinematicsTermination, Joint, JointParent, KinematicTree,
+};
 use multicalc::linear_algebra::{Matrix, Vector};
 use multicalc::scalar::{Dual, Numeric};
 use multicalc::spatial::{Quaternion, SE3, SO3, SpatialInertia};
@@ -286,6 +288,103 @@ pub fn arm_control_tick_f32() -> CheckOutcome {
         passed,
         cycles: elapsed,
         value: f64::from(residual[2]),
+    }
+}
+
+/// The kinematic tree of `inverse_kinematics/franka_panda_redundant`.
+fn franka_inverse_kinematics_tree() -> Option<KinematicTree<FRANKA_SLOTS, FRANKA_SLOTS, f64>> {
+    let mut joints = [Joint::fixed(SE3::identity()); FRANKA_SLOTS];
+    let mut parents = [JointParent::World; FRANKA_SLOTS];
+    for (slot, kind) in robotics_fixtures::FRANKA_INVERSE_KINEMATICS_JOINT_KINDS
+        .bytes()
+        .take(FRANKA_SLOTS)
+        .enumerate()
+    {
+        let [w, x, y, z] = robotics_fixtures::FRANKA_INVERSE_KINEMATICS_ORIGIN_QUATERNIONS[slot];
+        let rotation = SO3::from_quaternion(Quaternion::new(w, x, y, z).try_normalized()?);
+        let origin = SE3::from_parts(
+            rotation,
+            Vector::new(robotics_fixtures::FRANKA_INVERSE_KINEMATICS_ORIGIN_POSITIONS[slot]),
+        );
+        let axis = Vector::new(robotics_fixtures::FRANKA_INVERSE_KINEMATICS_AXES[slot]);
+        let zero_offset = robotics_fixtures::FRANKA_INVERSE_KINEMATICS_ZERO_OFFSETS[slot];
+        joints[slot] = match kind {
+            b'R' => Joint::revolute(axis, origin)
+                .with_anchor(Vector::new(
+                    robotics_fixtures::FRANKA_INVERSE_KINEMATICS_ANCHORS[slot],
+                ))
+                .with_zero_offset(zero_offset),
+            b'P' => Joint::prismatic(axis, origin).with_zero_offset(zero_offset),
+            _ => Joint::fixed(origin),
+        };
+        let parent = robotics_fixtures::FRANKA_INVERSE_KINEMATICS_PARENTS[slot];
+        if parent >= 0.0 {
+            parents[slot] = JointParent::Joint(parent as usize);
+        }
+    }
+    KinematicTree::try_from_joints(&joints, &parents).ok()
+}
+
+/// Golden: the Franka IK of `inverse_kinematics/franka_panda_redundant` against mink: the
+/// reached hand pose.
+pub fn franka_inverse_kinematics() -> CheckOutcome {
+    const NAME: &str = "franka_inverse_kinematics";
+    const HAND: usize = robotics_fixtures::FRANKA_INVERSE_KINEMATICS_TOOL_INDEX;
+    let unit_pose = |position: [f64; 3], [w, x, y, z]: [f64; 4]| {
+        Quaternion::new(w, x, y, z)
+            .try_normalized()
+            .map(|rotation| SE3::from_parts(SO3::from_quaternion(rotation), Vector::new(position)))
+    };
+    let (Some(tree), Some(target), Some(reached)) = (
+        franka_inverse_kinematics_tree(),
+        unit_pose(
+            robotics_fixtures::FRANKA_INVERSE_KINEMATICS_TARGET_POSITION,
+            robotics_fixtures::FRANKA_INVERSE_KINEMATICS_TARGET_QUATERNION,
+        ),
+        unit_pose(
+            robotics_fixtures::FRANKA_INVERSE_KINEMATICS_REACHED_POSITION,
+            robotics_fixtures::FRANKA_INVERSE_KINEMATICS_REACHED_QUATERNION,
+        ),
+    ) else {
+        return failed(NAME, 0);
+    };
+    let seed = black_box(Vector::new(
+        robotics_fixtures::FRANKA_INVERSE_KINEMATICS_SEED,
+    ));
+    let solver = InverseKinematics::<FRANKA_SLOTS, f64>::new()
+        .with_position_tolerance(1e-9)
+        .with_orientation_tolerance(1e-9);
+
+    let start = cycles::read();
+    let report = black_box(solver.solve(black_box(&tree), HAND, target, &seed));
+    let elapsed = cycles::read().wrapping_sub(start);
+
+    let Ok(report) = report else {
+        return failed(NAME, elapsed);
+    };
+    let Some(solved) = tree
+        .forward_kinematics(&report.joint_positions)
+        .ok()
+        .and_then(|state| state.pose(HAND))
+    else {
+        return failed(NAME, elapsed);
+    };
+    let (abs, rel) = (
+        robotics_fixtures::FRANKA_INVERSE_KINEMATICS_ABS,
+        robotics_fixtures::FRANKA_INVERSE_KINEMATICS_REL,
+    );
+    let (got, want) = (solved.translation(), reached.translation());
+    let turn = (reached.rotation().inverse() * solved.rotation())
+        .log()
+        .norm();
+    let passed = report.termination == InverseKinematicsTermination::Converged
+        && (0..3).all(|axis| close(got[axis], want[axis], abs, rel))
+        && close(turn, 0.0, abs, rel);
+    CheckOutcome {
+        name: NAME,
+        passed,
+        cycles: elapsed,
+        value: got[0],
     }
 }
 

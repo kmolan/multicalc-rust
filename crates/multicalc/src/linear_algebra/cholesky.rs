@@ -90,6 +90,31 @@ impl<const N: usize, T: Numeric> Cholesky<N, T> {
         det
     }
 
+    /// The natural logarithm of the determinant, `Σ 2·ln L[i][i]`.
+    ///
+    /// Unlike `determinant().ln()`, it does not overflow or underflow for large or
+    /// ill-conditioned matrices, because the product is never formed.
+    ///
+    /// ```
+    /// use multicalc::linear_algebra::Matrix;
+    /// let a = Matrix::<2, 2>::new([[4.0, 2.0], [2.0, 3.0]]);
+    /// let cholesky = a.cholesky().unwrap();
+    /// assert!((cholesky.log_determinant() - cholesky.determinant().ln()).abs() < 1e-12);
+    /// // det(diag(1e200, 1e200)) = 1e400 overflows f64, but its log is finite.
+    /// let large = Matrix::<2, 2>::new([[1e200, 0.0], [0.0, 1e200]]).cholesky().unwrap();
+    /// assert!(large.determinant().is_infinite());
+    /// assert!((large.log_determinant() - 4.0 * 1e100_f64.ln()).abs() < 1e-6);
+    /// ```
+    #[inline]
+    #[must_use]
+    pub fn log_determinant(&self) -> T {
+        let mut log_det = T::ZERO;
+        for i in 0..N {
+            log_det += T::TWO * self.lower[(i, i)].log();
+        }
+        log_det
+    }
+
     /// Solves `A·x = b` for `x`, reusing this factorization.
     ///
     /// Infallible: the factorization already guaranteed every `L` diagonal entry is positive.
@@ -166,5 +191,88 @@ impl<const N: usize, T: Numeric> Cholesky<N, T> {
     /// ```
     pub fn inverse(&self) -> Matrix<N, N, T> {
         self.solve_matrix(Matrix::identity())
+    }
+
+    /// Updates the factorization in place to that of `A + v·vᵀ`, in O(N²).
+    ///
+    /// Adding a positive semi-definite term keeps `A` positive definite, so this cannot fail.
+    ///
+    /// ```
+    /// use multicalc::linear_algebra::{Matrix, Vector};
+    /// let a = Matrix::<2, 2>::new([[4.0, 2.0], [2.0, 3.0]]);
+    /// let mut cholesky = a.cholesky().unwrap();
+    /// cholesky.rank_one_update(Vector::new([1.0, 1.0]));
+    /// // A + v·vᵀ = [[5, 3], [3, 4]], so the updated factor matches a fresh factorization.
+    /// let fresh = Matrix::<2, 2>::new([[5.0, 3.0], [3.0, 4.0]]).cholesky().unwrap();
+    /// for row in 0..2 {
+    ///     for column in 0..2 {
+    ///         assert!((cholesky.lower()[(row, column)] - fresh.lower()[(row, column)]).abs() < 1e-12);
+    ///     }
+    /// }
+    /// ```
+    pub fn rank_one_update(&mut self, vector: Vector<N, T>) {
+        let mut work: [T; N] = core::array::from_fn(|i| vector[i]);
+
+        for k in 0..N {
+            let lower_kk = self.lower[(k, k)];
+            let root = (lower_kk * lower_kk + work[k] * work[k]).sqrt();
+            let cosine = root / lower_kk;
+            let sine = work[k] / lower_kk;
+            self.lower[(k, k)] = root;
+
+            for i in (k + 1)..N {
+                self.lower[(i, k)] = (self.lower[(i, k)] + sine * work[i]) / cosine;
+                work[i] = cosine * work[i] - sine * self.lower[(i, k)];
+            }
+        }
+    }
+
+    /// Downdates the factorization to that of `A - v·vᵀ`, in O(N²).
+    ///
+    /// Returns [`LinalgError::NotPositiveDefinite`] if `A - v·vᵀ` is not positive definite, and
+    /// then leaves this factorization unchanged.
+    ///
+    /// ```
+    /// use multicalc::linear_algebra::{Matrix, Vector};
+    /// let a = Matrix::<2, 2>::new([[4.0, 2.0], [2.0, 3.0]]);
+    /// let mut cholesky = a.cholesky().unwrap();
+    /// cholesky.rank_one_update(Vector::new([1.0, 1.0]));
+    /// // Downdating by the same vector recovers the factor of A.
+    /// cholesky.try_rank_one_downdate(Vector::new([1.0, 1.0])).unwrap();
+    /// let original = a.cholesky().unwrap();
+    /// for row in 0..2 {
+    ///     for column in 0..2 {
+    ///         assert!((cholesky.lower()[(row, column)] - original.lower()[(row, column)]).abs() < 1e-12);
+    ///     }
+    /// }
+    /// // Removing v = [3, 0] would leave a matrix with a negative diagonal: rejected.
+    /// assert!(cholesky.try_rank_one_downdate(Vector::new([3.0, 0.0])).is_err());
+    /// // A NaN term is rejected as well.
+    /// assert!(cholesky.try_rank_one_downdate(Vector::new([f64::NAN, 0.0])).is_err());
+    /// ```
+    pub fn try_rank_one_downdate(&mut self, vector: Vector<N, T>) -> Result<(), LinalgError> {
+        let mut lower = self.lower;
+        let mut work: [T; N] = core::array::from_fn(|i| vector[i]);
+
+        for k in 0..N {
+            let lower_kk = lower[(k, k)];
+            let radicand = lower_kk * lower_kk - work[k] * work[k];
+            // NaN compares false with everything, so it needs its own check.
+            if radicand.is_nan() || radicand <= T::ZERO {
+                return Err(LinalgError::NotPositiveDefinite);
+            }
+            let root = radicand.sqrt();
+            let cosine = root / lower_kk;
+            let sine = work[k] / lower_kk;
+            lower[(k, k)] = root;
+
+            for i in (k + 1)..N {
+                lower[(i, k)] = (lower[(i, k)] - sine * work[i]) / cosine;
+                work[i] = cosine * work[i] - sine * lower[(i, k)];
+            }
+        }
+
+        self.lower = lower;
+        Ok(())
     }
 }

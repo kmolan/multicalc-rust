@@ -1,9 +1,19 @@
 name: Board
 
-# Manual only. Builds the three TABs with hilshare.yml, then runs each on the three HILShare
-# boards through the service. The job needs no secret.
+# Manual only. Builds the TABs with hilshare.yml, then runs each app on the five HILShare boards
+# through the service. The job needs no secret. The inputs `apps` and `boards` select a subset for
+# a test run. An official run, which sets budgets or `benchmarks/silicon.md`, uses the defaults.
 on:
   workflow_dispatch:
+    inputs:
+      apps:
+        description: The apps to run, separated by spaces.
+        type: string
+        default: arm drone mobile_and_policy
+      boards:
+        description: The boards, as a JSON array. Use a subset for test runs only.
+        type: string
+        default: '["nucleo-f411re","raspberry-pi-pico-2","xiao-esp32c3","nrf52840-dk","nucleo-h753zi"]'
 
 permissions:
   contents: read
@@ -12,9 +22,12 @@ jobs:
   tab:
     name: HILShare app
     uses: ./.github/workflows/hilshare.yml
+    with:
+      full: true
+      apps: ${{ inputs.apps }}
 
   board:
-    name: board
+    name: board (${{ matrix.board }})
     needs: tab
     runs-on: ubuntu-latest
     # Three apps, one after the other: up to 60 minutes in the queue and 12 for each job on the
@@ -23,26 +36,32 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    # One TAB for each app and board: five TBFs of one app pass the 1048576 bytes of a TAB.
+    strategy:
+      fail-fast: false
+      matrix:
+        board: ${{ fromJSON(inputs.boards) }}
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: multicalc-hilshare
           path: tab
-      - name: Run the arm app on the boards
+      - name: Run the arm app on the board
+        if: ${{ contains(inputs.apps, 'arm') }}
         uses: hilshare/action@v1
         with:
-          app: tab/multicalc-hilshare-arm.tab
-          board: nucleo-f411re, raspberry-pi-pico-2, xiao-esp32c3
+          app: tab/multicalc-hilshare-arm-${{ matrix.board }}.tab
+          board: ${{ matrix.board }}
       # A red app does not stop the other two.
-      - name: Run the drone app on the boards
-        if: ${{ !cancelled() }}
+      - name: Run the drone app on the board
+        if: ${{ !cancelled() && contains(inputs.apps, 'drone') }}
         uses: hilshare/action@v1
         with:
-          app: tab/multicalc-hilshare-drone.tab
-          board: nucleo-f411re, raspberry-pi-pico-2, xiao-esp32c3
-      - name: Run the mobile and policy app on the boards
-        if: ${{ !cancelled() }}
+          app: tab/multicalc-hilshare-drone-${{ matrix.board }}.tab
+          board: ${{ matrix.board }}
+      - name: Run the mobile and policy app on the board
+        if: ${{ !cancelled() && contains(inputs.apps, 'mobile_and_policy') }}
         uses: hilshare/action@v1
         with:
-          app: tab/multicalc-hilshare-mobile_and_policy.tab
-          board: nucleo-f411re, raspberry-pi-pico-2, xiao-esp32c3
+          app: tab/multicalc-hilshare-mobile_and_policy-${{ matrix.board }}.tab
+          board: ${{ matrix.board }}

@@ -49,6 +49,14 @@ impl<T: Numeric> SE2<T> {
         self.translation
     }
 
+    /// The same transform with its rotation renormalized to unit norm, removing the drift a long
+    /// composition chain adds. The translation is unchanged.
+    #[inline]
+    #[must_use]
+    pub fn normalized(self) -> Self {
+        Self::from_parts(self.rotation.normalized(), self.translation)
+    }
+
     /// Composition (also available as `*`).
     #[inline]
     #[must_use]
@@ -276,6 +284,21 @@ impl<T: Numeric> SE2<T> {
     #[inline]
     pub fn right_jacobian_inverse(twist: Vector3D<T>) -> Matrix3D<T> {
         Self::left_jacobian_inverse(-twist)
+    }
+
+    /// `true` when every stored number is finite.
+    ///
+    /// ```
+    /// use multicalc::linear_algebra::Vector;
+    /// use multicalc::spatial::{SE2, SO2};
+    /// assert!(SE2::<f64>::identity().is_finite());
+    /// assert!(!SE2::from_parts(SO2::identity(), Vector::new([f64::NAN, 0.0])).is_finite());
+    /// ```
+    #[inline]
+    #[must_use]
+    pub fn is_finite(self) -> bool {
+        let (cos, sin) = self.rotation.cos_sin();
+        cos.is_finite() && sin.is_finite() && self.translation.is_finite()
     }
 }
 

@@ -206,6 +206,19 @@ impl<T: Numeric> Twist<T> {
     pub fn dot_wrench(self, wrench: Wrench<T>) -> T {
         self.linear.dot(wrench.force()) + self.angular.dot(wrench.torque())
     }
+
+    /// `true` when every stored number is finite.
+    ///
+    /// ```
+    /// use multicalc::spatial::Twist;
+    /// assert!(Twist::from_array([1.0_f64; 6]).is_finite());
+    /// assert!(!Twist::from_array([f64::NAN, 0.0, 0.0, 0.0, 0.0, 0.0]).is_finite());
+    /// ```
+    #[inline]
+    #[must_use]
+    pub fn is_finite(self) -> bool {
+        self.linear.is_finite() && self.angular.is_finite()
+    }
 }
 
 impl<T: Numeric> Add for Twist<T> {

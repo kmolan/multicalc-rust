@@ -276,17 +276,33 @@ impl<T: Numeric> Numeric for Dual<T> {
     }
     #[inline]
     fn sin(self) -> Self {
+        let (sine, cosine) = self.value.sin_cos();
         Dual {
-            value: self.value.sin(),
-            deriv: self.value.cos() * self.deriv,
+            value: sine,
+            deriv: cosine * self.deriv,
         }
     }
     #[inline]
     fn cos(self) -> Self {
+        let (sine, cosine) = self.value.sin_cos();
         Dual {
-            value: self.value.cos(),
-            deriv: -(self.value.sin()) * self.deriv,
+            value: cosine,
+            deriv: -sine * self.deriv,
         }
+    }
+    #[inline]
+    fn sin_cos(self) -> (Self, Self) {
+        let (sine, cosine) = self.value.sin_cos();
+        (
+            Dual {
+                value: sine,
+                deriv: cosine * self.deriv,
+            },
+            Dual {
+                value: cosine,
+                deriv: -sine * self.deriv,
+            },
+        )
     }
     #[inline]
     fn tan(self) -> Self {

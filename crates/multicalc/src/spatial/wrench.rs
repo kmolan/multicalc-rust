@@ -148,6 +148,19 @@ impl<T: Numeric> Wrench<T> {
             torque: self.torque.scale(scalar),
         }
     }
+
+    /// `true` when every stored number is finite.
+    ///
+    /// ```
+    /// use multicalc::spatial::Wrench;
+    /// assert!(Wrench::from_array([1.0_f64; 6]).is_finite());
+    /// assert!(!Wrench::from_array([0.0_f64, f64::INFINITY, 0.0, 0.0, 0.0, 0.0]).is_finite());
+    /// ```
+    #[inline]
+    #[must_use]
+    pub fn is_finite(self) -> bool {
+        self.force.is_finite() && self.torque.is_finite()
+    }
 }
 
 impl<T: Numeric> Add for Wrench<T> {

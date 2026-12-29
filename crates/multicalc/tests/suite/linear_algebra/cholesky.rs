@@ -117,3 +117,64 @@ fn cholesky_inverse_matches_lu() {
         1e-12,
     );
 }
+
+#[test]
+fn cholesky_rank_one_update_matches_fresh_factorization() {
+    let a = Matrix3D::new([
+        [4.0, 12.0, -16.0],
+        [12.0, 37.0, -43.0],
+        [-16.0, -43.0, 98.0],
+    ]);
+    let vector = Vector::new([1.0, 2.0, 3.0]);
+    // A + v·vᵀ, written out.
+    let updated = Matrix3D::new([
+        [5.0, 14.0, -13.0],
+        [14.0, 41.0, -37.0],
+        [-13.0, -37.0, 107.0],
+    ]);
+
+    let mut factor = a.cholesky().unwrap();
+    factor.rank_one_update(vector);
+    let fresh = updated.cholesky().unwrap();
+    assert_matrix_close(factor.lower(), fresh.lower(), 1e-12);
+
+    // Downdating by the same vector recovers the factor of A.
+    factor.try_rank_one_downdate(vector).unwrap();
+    assert_matrix_close(factor.lower(), a.cholesky().unwrap().lower(), 1e-12);
+}
+
+#[test]
+fn cholesky_log_determinant_stays_finite_on_overflow() {
+    // det = 1e400 overflows f64, but the log-determinant is 4·ln(10)·100.
+    let big = Matrix2D::new([[1e200_f64, 0.0], [0.0, 1e200_f64]]);
+    let factor = big.cholesky().unwrap();
+    assert!(factor.determinant().is_infinite());
+    let log_det = factor.log_determinant();
+    assert!(log_det.is_finite());
+    assert!((log_det - 4.0 * 100.0 * 10.0_f64.ln()).abs() < 1e-9);
+}
+
+#[test]
+fn cholesky_failed_downdate_leaves_factor_unchanged() {
+    let a = Matrix3D::new([
+        [4.0, 12.0, -16.0],
+        [12.0, 37.0, -43.0],
+        [-16.0, -43.0, 98.0],
+    ]);
+    let mut factor = a.cholesky().unwrap();
+    let before = factor.lower();
+
+    // Removing this vector would leave a matrix that is not positive definite.
+    assert_eq!(
+        factor.try_rank_one_downdate(Vector::new([10.0, 0.0, 0.0])),
+        Err(LinalgError::NotPositiveDefinite)
+    );
+    assert_matrix_close(factor.lower(), before, 1e-12);
+
+    // A NaN term is rejected and leaves the factor unchanged as well.
+    assert_eq!(
+        factor.try_rank_one_downdate(Vector::new([f64::NAN, 0.0, 0.0])),
+        Err(LinalgError::NotPositiveDefinite)
+    );
+    assert_matrix_close(factor.lower(), before, 1e-12);
+}

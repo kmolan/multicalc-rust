@@ -107,6 +107,29 @@ fn cell_of_matches_occupancy_map_f32() {
     assert_cell_of_matches_the_map::<f32>();
 }
 
+fn assert_cell_of_rejects_non_finite_points<T: Numeric + Primal>() {
+    let geometry: GridGeometry<T> =
+        GridGeometry::try_new(4, 4, T::ONE, [T::ZERO, T::ZERO]).unwrap();
+    let inside = T::HALF;
+
+    for coordinate in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let coordinate = T::from_f64(coordinate);
+        assert_eq!(geometry.cell_of([coordinate, inside]), None);
+        assert_eq!(geometry.cell_of([inside, coordinate]), None);
+        assert_eq!(geometry.cell_of([coordinate, coordinate]), None);
+    }
+}
+
+#[test]
+fn cell_of_rejects_non_finite_points_f64() {
+    assert_cell_of_rejects_non_finite_points::<f64>();
+}
+
+#[test]
+fn cell_of_rejects_non_finite_points_f32() {
+    assert_cell_of_rejects_non_finite_points::<f32>();
+}
+
 /// Every cell's middle is inside that cell — a discrete equality, so no tolerance.
 fn assert_center_of_round_trips<T: Numeric + Primal>() {
     let geometry: GridGeometry<T> = GridGeometry::try_new(

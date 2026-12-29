@@ -282,11 +282,11 @@ impl<T: Numeric> Quaternion<T> {
         if axis_norm <= T::EPSILON {
             return Self::identity();
         }
-        let half = angle * T::HALF;
-        let scale = half.sin() / axis_norm;
+        let (sine, cosine) = (angle * T::HALF).sin_cos();
+        let scale = sine / axis_norm;
         let [x, y, z] = *axis.as_array();
         Quaternion {
-            w: half.cos(),
+            w: cosine,
             x: x * scale,
             y: y * scale,
             z: z * scale,
@@ -309,8 +309,8 @@ impl<T: Numeric> Quaternion<T> {
             )
         } else {
             let theta = theta_sq.sqrt();
-            let half = theta * T::HALF;
-            (half.cos(), half.sin() / theta)
+            let (sine, cosine) = (theta * T::HALF).sin_cos();
+            (cosine, sine / theta)
         };
         let [x, y, z] = *rotvec.as_array();
         Quaternion {
@@ -326,9 +326,9 @@ impl<T: Numeric> Quaternion<T> {
     #[inline]
     #[must_use]
     pub fn from_euler_zyx(roll: T, pitch: T, yaw: T) -> Self {
-        let (cos_roll, sin_roll) = ((roll * T::HALF).cos(), (roll * T::HALF).sin());
-        let (cos_pitch, sin_pitch) = ((pitch * T::HALF).cos(), (pitch * T::HALF).sin());
-        let (cos_yaw, sin_yaw) = ((yaw * T::HALF).cos(), (yaw * T::HALF).sin());
+        let (sin_roll, cos_roll) = (roll * T::HALF).sin_cos();
+        let (sin_pitch, cos_pitch) = (pitch * T::HALF).sin_cos();
+        let (sin_yaw, cos_yaw) = (yaw * T::HALF).sin_cos();
         Quaternion {
             w: cos_roll * cos_pitch * cos_yaw + sin_roll * sin_pitch * sin_yaw,
             x: sin_roll * cos_pitch * cos_yaw - cos_roll * sin_pitch * sin_yaw,
@@ -545,18 +545,13 @@ impl<T: Numeric> Quaternion<T> {
         (roll, pitch, yaw)
     }
 
-    /// Rotates a point by the sandwich product `q · (0, v) · q⁻¹`. Assumes a unit quaternion.
+    /// Rotates a point: `t = 2·(q_v × v)`, `v' = v + w·t + q_v × t`. Equals `q·(0, v)·q⁻¹` for a
+    /// unit quaternion.
     #[inline]
     pub fn transform_point(self, point: Vector3D<T>) -> Vector3D<T> {
-        let [x, y, z] = *point.as_array();
-        let pure = Quaternion {
-            w: T::ZERO,
-            x,
-            y,
-            z,
-        };
-        let rotated = self * pure * self.conjugate();
-        Vector::new([rotated.x, rotated.y, rotated.z])
+        let vector_part = Vector::new([self.x, self.y, self.z]);
+        let doubled_cross = vector_part.cross(point).scale(T::TWO);
+        point + doubled_cross.scale(self.w) + vector_part.cross(doubled_cross)
     }
 
     /// Rotates a point by the inverse rotation, the sandwich product `q^{-1} . (0, v) . q`.
@@ -631,6 +626,19 @@ impl<T: Numeric> Quaternion<T> {
         let weight_start = ((T::ONE - amount) * theta).sin() / sin_theta;
         let weight_end = (amount * theta).sin() / sin_theta;
         (self * weight_start + other_shortest * weight_end).normalized()
+    }
+
+    /// `true` when every stored number is finite.
+    ///
+    /// ```
+    /// use multicalc::spatial::Quaternion;
+    /// assert!(Quaternion::<f64>::identity().is_finite());
+    /// assert!(!Quaternion::from_array([1.0_f64, 0.0, 0.0, f64::NAN]).is_finite());
+    /// ```
+    #[inline]
+    #[must_use]
+    pub fn is_finite(self) -> bool {
+        self.w.is_finite() && self.x.is_finite() && self.y.is_finite() && self.z.is_finite()
     }
 }
 

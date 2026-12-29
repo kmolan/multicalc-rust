@@ -129,7 +129,7 @@ impl<T: Numeric + Primal> GridGeometry<T> {
     /// The cell holding `point`, as `(row, column)`, or `None` when the point lies outside.
     ///
     /// A point sitting exactly on the edge between two cells belongs to the higher one, so a cell
-    /// holds its lower edge and not its upper.
+    /// holds its lower edge and not its upper. A NaN coordinate gives `None`.
     #[must_use]
     pub fn cell_of(&self, point: [T; 2]) -> Option<(usize, usize)> {
         let column = ((point[0] - self.origin[0]) / self.resolution)
@@ -138,7 +138,7 @@ impl<T: Numeric + Primal> GridGeometry<T> {
         let row = ((point[1] - self.origin[1]) / self.resolution)
             .floor()
             .to_f64();
-        if column < 0.0 || row < 0.0 {
+        if column.is_nan() || row.is_nan() || column < 0.0 || row < 0.0 {
             return None;
         }
         let (row, column) = (row as usize, column as usize);

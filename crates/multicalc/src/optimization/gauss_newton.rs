@@ -6,7 +6,9 @@ use crate::linear_algebra::{PivotedQr, enorm, max};
 use crate::numerical_derivative::AutoDiffMulti;
 use crate::numerical_derivative::DerivatorMultiVariable;
 use crate::numerical_derivative::Jacobian;
-use crate::optimization::{MinimizationReport, TerminationReason, is_finite, report};
+use crate::optimization::{
+    JacobianFactor, MinimizationReport, TerminationReason, is_finite, report,
+};
 use crate::scalar::{Numeric, VectorFn};
 
 /// Maximum step halvings per iteration when backtracking is enabled.
@@ -154,10 +156,21 @@ impl<D: DerivatorMultiVariable> GaussNewton<D> {
                 return Err(SolveError::NonFinite);
             }
             let pivoted_qr = PivotedQr::decompose(j)?;
+            let factor = JacobianFactor {
+                triangular: pivoted_qr.triangular(),
+                permutation: pivoted_qr.permutation,
+                residual_count: M,
+            };
 
             // Already at a perfect fit.
             if fnorm == zero {
-                return Ok(report(x, fnorm, evaluations, TerminationReason::Gtol));
+                return Ok(report(
+                    x,
+                    fnorm,
+                    evaluations,
+                    TerminationReason::Gtol,
+                    factor,
+                ));
             }
 
             // Gradient convergence: max over columns of |(Jᵀr)_c| / (fnorm · ‖columnₙ‖).
@@ -170,7 +183,13 @@ impl<D: DerivatorMultiVariable> GaussNewton<D> {
                 }
             }
             if gnorm <= self.gtol {
-                return Ok(report(x, fnorm, evaluations, TerminationReason::Gtol));
+                return Ok(report(
+                    x,
+                    fnorm,
+                    evaluations,
+                    TerminationReason::Gtol,
+                    factor,
+                ));
             }
 
             // Gauss-Newton step (errors on a rank-deficient Jacobian).
@@ -218,10 +237,22 @@ impl<D: DerivatorMultiVariable> GaussNewton<D> {
 
             // Convergence on the step and on the cost reduction.
             if step_norm <= self.xtol * xnorm {
-                return Ok(report(x, fnorm, evaluations, TerminationReason::Xtol));
+                return Ok(report(
+                    x,
+                    fnorm,
+                    evaluations,
+                    TerminationReason::Xtol,
+                    factor,
+                ));
             }
             if (previous_fnorm - fnorm).abs() <= self.ftol * previous_fnorm {
-                return Ok(report(x, fnorm, evaluations, TerminationReason::Ftol));
+                return Ok(report(
+                    x,
+                    fnorm,
+                    evaluations,
+                    TerminationReason::Ftol,
+                    factor,
+                ));
             }
         }
 

@@ -1,4 +1,4 @@
-//! multicalc as a Tock process on the three HILShare boards.
+//! multicalc as a Tock process on the five HILShare boards.
 //!
 //! Runs each check on the chip, and reports if the answer agreed with the known value and the
 //! time of the check. A check passes when each run agreed and the warm figure is not above the
@@ -57,6 +57,8 @@ pub struct Budget {
     pub nucleo_f411re: u32,
     pub raspberry_pi_pico_2: u32,
     pub xiao_esp32c3: u32,
+    pub nrf52840_dk: u32,
+    pub nucleo_h753zi: u32,
 }
 
 impl Budget {
@@ -67,6 +69,8 @@ impl Budget {
             "nucleo-f411re" => self.nucleo_f411re,
             "raspberry-pi-pico-2" => self.raspberry_pi_pico_2,
             "xiao-esp32c3" => self.xiao_esp32c3,
+            "nrf52840-dk" => self.nrf52840_dk,
+            "nucleo-h753zi" => self.nucleo_h753zi,
             _ => unreachable!("build.rs accepts no other board"),
         }
     }

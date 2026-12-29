@@ -29,10 +29,8 @@ impl<T: Numeric> SO2<T> {
     #[inline]
     #[must_use]
     pub fn from_angle(theta: T) -> Self {
-        SO2 {
-            cos: theta.cos(),
-            sin: theta.sin(),
-        }
+        let (sin, cos) = theta.sin_cos();
+        SO2 { cos, sin }
     }
 
     /// The `(cos, sin)` components.
