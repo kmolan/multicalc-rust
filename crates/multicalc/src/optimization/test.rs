@@ -1,5 +1,7 @@
 use crate::linear_algebra::{Matrix, Matrix3D, PivotedQr, Vector};
+use crate::optimization::line_search::backtracking_line_search;
 use crate::optimization::trust_region::determine_lambda_and_parameter_update;
+use crate::scalar_fn;
 
 // A full-rank 4x3 Jacobian and residual for the trust-region tests.
 fn sample_jacobian() -> (Matrix<4, 3>, Vector<4>) {
@@ -68,4 +70,26 @@ fn lmpar_stronger_damping_shortens_step() {
     let tight = determine_lambda_and_parameter_update(&dls, &diag, 0.3 * gauss_newton.norm(), 0.0);
     assert!(tight.lambda > loose.lambda);
     assert!(tight.step.norm() < loose.step.norm());
+}
+
+#[test]
+fn line_search_halves_to_the_armijo_condition() {
+    // f(x) = x^2 from x = 1 along -f'(1) = -2: the full step only mirrors x, the half step is exact.
+    let square = scalar_fn!(|point: &[f64; 1]| point[0] * point[0]);
+    let mut evaluations = 0;
+    let step = backtracking_line_search(&square, &[1.0], 1.0, &[-2.0], -4.0, 1.0, &mut evaluations)
+        .unwrap();
+    assert_eq!(step.length, 0.5);
+    assert_eq!(step.point, [0.0]);
+    assert_eq!(step.value, 0.0);
+    assert_eq!(evaluations, 2);
+}
+
+#[test]
+fn line_search_gives_up_when_every_trial_is_nan() {
+    // sqrt(x) from x = 0 toward negative x is NaN at every step length.
+    let root = scalar_fn!(|point: &[f64; 1]| point[0].sqrt());
+    let mut evaluations = 0;
+    let step = backtracking_line_search(&root, &[0.0], 0.0, &[-1.0], -1.0, 1.0, &mut evaluations);
+    assert!(step.is_none());
 }

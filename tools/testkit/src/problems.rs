@@ -59,6 +59,22 @@ impl<const N: usize> ScalarFnN<N> for RosenbrockObjective {
     }
 }
 
+/// Convex quadratic `Σ cᵢ·xᵢ²` with `cᵢ` evenly spaced from 1 to 10 (condition number 10). Its
+/// minimum is zero at the origin.
+pub struct WeightedSumOfSquares;
+
+impl<const N: usize> ScalarFnN<N> for WeightedSumOfSquares {
+    fn eval<S: Numeric>(&self, point: &[S; N]) -> S {
+        let intervals = S::from_usize(N.max(2) - 1);
+        let mut sum = S::ZERO;
+        for (i, &component) in point.iter().enumerate() {
+            let weight = S::ONE + S::from_f64(9.0) * S::from_usize(i) / intervals;
+            sum += weight * component * component;
+        }
+        sum
+    }
+}
+
 /// Moré-Garbow-Hillstrom trigonometric function (problem 26) in six variables.
 /// Its global minimum is zero.
 pub struct Trigonometric6;

@@ -1,13 +1,14 @@
-//! Nonlinear least-squares optimization.
+//! Nonlinear least-squares and scalar-objective optimization.
 //!
 //! - [`LevenbergMarquardt`] — damped Gauss–Newton; the robust default.
 //! - [`GaussNewton`] — the undamped sibling.
+//! - [`GradientDescent`] — first-order descent on any scalar objective, a `ScalarFnN`.
 //!
-//! Both minimize the sum of squared residuals of a `VectorFn`, reporting a [`MinimizationReport`]
-//! whose [`TerminationReason`] says which test converged and whose
-//! [`MinimizationReport::try_covariance`] says how well the data determine each parameter. Jacobians
-//! are exact autodiff by default (or finite differences if a derivator is supplied); failures come
-//! back as a [`SolveError`](crate::error::SolveError).
+//! The first two minimize the sum of squared residuals of a `VectorFn`. Each solver reports a
+//! [`MinimizationReport`] whose [`TerminationReason`] says which test converged; after a
+//! least-squares fit, [`MinimizationReport::try_covariance`] says how well the data determine each
+//! parameter. Derivatives are exact autodiff by default (or finite differences if a derivator is
+//! supplied); failures come back as a [`SolveError`](crate::error::SolveError).
 //!
 //! The Levenberg-Marquardt driver ports MINPACK's `lmder`/`lmpar` (Moré, Garbow, Hillstrom; public
 //! domain, netlib), following Moré (1978) and Nocedal & Wright, *Numerical Optimization*, ch. 4 and
@@ -15,10 +16,13 @@
 //! [`Vector`](crate::linear_algebra::Vector) and [`Matrix`] types.
 
 mod gauss_newton;
+mod gradient_descent;
 mod levenberg_marquardt;
+pub(crate) mod line_search;
 pub(crate) mod trust_region;
 
 pub use gauss_newton::GaussNewton;
+pub use gradient_descent::GradientDescent;
 pub use levenberg_marquardt::LevenbergMarquardt;
 
 use crate::error::LinalgError;
@@ -29,12 +33,12 @@ use crate::scalar::Numeric;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TerminationReason {
-    /// The sum of squared residuals stopped decreasing (relative reduction within `ftol`).
+    /// The objective stopped decreasing (relative reduction within `ftol`).
     Ftol,
     /// The parameter step became negligible (relative step within `xtol`).
     Xtol,
-    /// The scaled gradient became negligible (within `gtol`): the residual is orthogonal to the
-    /// Jacobian columns, so a stationary point was reached.
+    /// The scaled gradient became negligible (within `gtol`), so a stationary point was reached. In
+    /// least squares, the residual is then orthogonal to the Jacobian columns.
     Gtol,
 }
 
@@ -44,13 +48,15 @@ pub enum TerminationReason {
 pub struct MinimizationReport<const N: usize, T = f64> {
     /// The parameter values at the final point.
     pub solution: [T; N],
-    /// The final objective value, half the sum of squared residuals.
+    /// The final objective value: half the sum of squared residuals in least squares, or `f(x)`
+    /// from [`GradientDescent`].
     pub objective_function: T,
-    /// How many times the residual function was evaluated.
+    /// How many times the residual or objective function was evaluated.
     pub evaluations: usize,
     /// Why the solver stopped.
     pub termination: TerminationReason,
-    /// The factor of the last Jacobian, which the covariance is computed from.
+    /// The factor of the last Jacobian, which the covariance is computed from. Empty after
+    /// [`GradientDescent`].
     factor: JacobianFactor<N, T>,
 }
 
@@ -65,6 +71,17 @@ pub(crate) struct JacobianFactor<const N: usize, T> {
     pub(crate) residual_count: usize,
 }
 
+impl<const N: usize, T: Numeric> JacobianFactor<N, T> {
+    /// The factor of a solver with no residuals: zero rows, so every covariance is an error.
+    fn none() -> Self {
+        JacobianFactor {
+            triangular: Matrix::from_fn(|_, _| T::ZERO),
+            permutation: core::array::from_fn(|i| i),
+            residual_count: 0,
+        }
+    }
+}
+
 impl<const N: usize, T: Numeric> MinimizationReport<N, T> {
     /// The covariance of the fitted parameters, `s²·(JᵀJ)⁻¹`, where `s²` is the sum of squared
     /// residuals divided by the number of residuals minus `N`.
@@ -77,8 +94,8 @@ impl<const N: usize, T: Numeric> MinimizationReport<N, T> {
     /// one step before it, so loose tolerances make the covariance less accurate.
     ///
     /// Returns [`LinalgError::Underdetermined`] if there are no more residuals than parameters,
-    /// which leaves nothing to estimate `s²` from, and [`LinalgError::Singular`] if `J` is
-    /// rank-deficient.
+    /// which leaves nothing to estimate `s²` from (always so after [`GradientDescent`]), and
+    /// [`LinalgError::Singular`] if `J` is rank-deficient.
     ///
     /// ```
     /// use multicalc::optimization::LevenbergMarquardt;
@@ -109,7 +126,8 @@ impl<const N: usize, T: Numeric> MinimizationReport<N, T> {
     /// The inverse `(JᵀJ)⁻¹` for the last Jacobian `J` the solver factorized. It is the parameter
     /// covariance when every residual has unit variance.
     ///
-    /// Returns [`LinalgError::Singular`] if `J` is rank-deficient, by the same test as
+    /// Returns [`LinalgError::Singular`] after [`GradientDescent`], which has no `J`, or if `J` is
+    /// rank-deficient, by the same test as
     /// [`PivotedQr::solve_least_squares`](crate::linear_algebra::PivotedQr::solve_least_squares).
     ///
     /// ```
