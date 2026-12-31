@@ -624,7 +624,8 @@ fn gd_converges_on_a_well_conditioned_quadratic() {
     let report = GradientDescent::new()
         .minimize(&WeightedSumOfSquares, &start)
         .unwrap();
-    assert_eq!(report.termination, TerminationReason::Gtol);
+    // The minimum value is 0, where the gradient test holds only at a zero gradient.
+    assert_eq!(report.termination, TerminationReason::Xtol);
     for coordinate in report.solution {
         assert!(coordinate.abs() < 1e-12, "{report:?}");
     }
@@ -738,6 +739,30 @@ fn gd_stops_where_the_objective_rounds_to_its_minimum_near_the_origin() {
 }
 
 #[test]
+fn gd_does_not_stop_early_from_a_steep_start() {
+    // exp(x) - x has its minimum 1 at x = 0. Its gradient at the start is so large that a tolerance
+    // relative to it is met far from the minimum.
+    let objective = scalar_fn!(|point: &[f64; 1]| point[0].exp() - point[0]);
+    let report = GradientDescent::new()
+        .minimize(&objective, &[50.0])
+        .unwrap();
+    assert!(report.solution[0].abs() < 1e-6, "{report:?}");
+    assert!(
+        (report.objective_function - 1.0).abs() < 1e-12,
+        "{report:?}"
+    );
+}
+
+#[test]
+fn gd_does_not_stop_early_from_a_steep_start_f32() {
+    let objective = scalar_fn!(|point: &[f64; 1]| point[0].exp() - point[0]);
+    let report = GradientDescent::<AutoDiffMulti<f32>>::default()
+        .minimize(&objective, &[20.0])
+        .unwrap();
+    assert!(report.solution[0].abs() < 1e-2, "{report:?}");
+}
+
+#[test]
 fn gd_stops_at_once_on_a_stationary_start() {
     let report = GradientDescent::new()
         .minimize(&WeightedSumOfSquares, &[0.0, 0.0])
@@ -794,11 +819,11 @@ fn gd_report_has_no_covariance() {
 #[cfg(feature = "alloc")]
 #[test]
 fn gd_forward_and_reverse_gradients_give_the_same_iterates() {
-    // Each looser gradient tolerance stops the solver at an earlier iterate.
+    // Each looser step tolerance stops the solver at an earlier iterate.
     let start = [3.0, -2.0, 1.0, 0.5, -4.0];
     let mut evaluations = 0;
     for exponent in 1..=14 {
-        let solver = GradientDescent::new().with_gtol(10.0_f64.powi(-exponent));
+        let solver = GradientDescent::new().with_xtol(10.0_f64.powi(-exponent));
         let forward = solver.minimize(&WeightedSumOfSquares, &start).unwrap();
         let reverse = solver
             .minimize_reverse_mode(&WeightedSumOfSquares, &start)

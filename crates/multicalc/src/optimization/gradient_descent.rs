@@ -91,7 +91,9 @@ impl<D: DerivatorMultiVariable> GradientDescent<D> {
         self
     }
 
-    /// Sets the tolerance on the gradient norm, relative to its norm at the initial guess.
+    /// Sets the tolerance on the gradient: the solver stops when `‖∇f‖·max(1, ‖x‖) ≤ gtol·|f|`, so
+    /// the test does not depend on the units of `f`. Where the minimum value is `0`, this holds only
+    /// at a zero gradient, and the step tolerance stops the solver instead.
     #[must_use]
     pub const fn with_gtol(mut self, gtol: D::Scalar) -> Self {
         self.gtol = gtol;
@@ -143,8 +145,6 @@ impl<D: DerivatorMultiVariable> GradientDescent<D> {
             return Err(SolveError::NonFinite);
         }
         let mut evaluations = 1usize;
-        // Set from the first gradient.
-        let mut initial_gradient_norm = zero;
         let mut step_length = zero;
 
         for iteration in 0..self.patience {
@@ -160,12 +160,12 @@ impl<D: DerivatorMultiVariable> GradientDescent<D> {
 
             let gradient_norm = enorm(&gradient);
             if iteration == 0 {
-                initial_gradient_norm = gradient_norm;
                 // The gradient's length says nothing about the distance to the minimum, so the
                 // first trial moves by the size of x.
                 step_length = max(one, enorm(&x)) / gradient_norm;
             }
-            if gradient_norm <= self.gtol * initial_gradient_norm {
+            // The first-order change of f over a distance the size of x, against f itself.
+            if gradient_norm * max(one, enorm(&x)) <= self.gtol * value.abs() {
                 return Ok(scalar_report(
                     x,
                     value,
