@@ -74,6 +74,19 @@ fn limits_reject_a_ceiling_that_is_not_positive() {
     }
 }
 
+#[test]
+fn planning_rejects_finite_inputs_that_overflow_the_profile() {
+    let trapezoidal = ProfileLimits::try_new(1.0e-308_f64, 1.0, None).unwrap();
+    let jerk_limited = ProfileLimits::try_new(1.0e-308_f64, 1.0, Some(1.0)).unwrap();
+
+    for limits in [trapezoidal, jerk_limited] {
+        assert_eq!(
+            MotionProfilePlanner::new(limits).plan(2.0).err(),
+            Some(MotionError::NonFinite),
+        );
+    }
+}
+
 // ---- the shapes --------------------------------------------------------------
 
 #[test]
