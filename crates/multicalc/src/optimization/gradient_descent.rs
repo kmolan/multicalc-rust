@@ -83,7 +83,8 @@ impl<D: DerivatorMultiVariable> GradientDescent<D> {
         self
     }
 
-    /// Sets the relative tolerance on the parameter step.
+    /// Sets the tolerance on the parameter step, relative to the size of `x` or to `1` when `x` is
+    /// smaller, so it still holds near the origin.
     #[must_use]
     pub const fn with_xtol(mut self, xtol: D::Scalar) -> Self {
         self.xtol = xtol;
@@ -185,7 +186,7 @@ impl<D: DerivatorMultiVariable> GradientDescent<D> {
                 Ok(step) => step,
                 // Not even a negligible step lowers f, as where f rounds to its minimum value, so
                 // x is already as close as the step tolerance asks.
-                Err(shortest) if shortest * gradient_norm <= self.xtol * enorm(&x) => {
+                Err(shortest) if shortest * gradient_norm <= self.xtol * max(one, enorm(&x)) => {
                     return Ok(scalar_report(
                         x,
                         value,
@@ -206,7 +207,7 @@ impl<D: DerivatorMultiVariable> GradientDescent<D> {
             // Let the step grow again, because the search only shrinks it.
             step_length = D::Scalar::TWO * step.length;
 
-            if step.length * gradient_norm <= self.xtol * enorm(&x) {
+            if step.length * gradient_norm <= self.xtol * max(one, enorm(&x)) {
                 return Ok(scalar_report(
                     x,
                     value,

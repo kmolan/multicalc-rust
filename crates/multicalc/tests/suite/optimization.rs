@@ -726,6 +726,18 @@ fn gd_stops_where_the_objective_rounds_to_its_minimum() {
 }
 
 #[test]
+fn gd_stops_where_the_objective_rounds_to_its_minimum_near_the_origin() {
+    // 1 - cos(x) rounds to exactly 0 at x = 1e-8, where the step tolerance must not shrink with x.
+    let objective = scalar_fn!(|point: &[f64; 1]| S::ONE - point[0].cos());
+    let report = GradientDescent::new()
+        .minimize(&objective, &[1e-8])
+        .unwrap();
+    assert_eq!(report.termination, TerminationReason::Xtol);
+    assert_eq!(report.solution, [1e-8]);
+    assert_eq!(report.objective_function, 0.0);
+}
+
+#[test]
 fn gd_stops_at_once_on_a_stationary_start() {
     let report = GradientDescent::new()
         .minimize(&WeightedSumOfSquares, &[0.0, 0.0])
