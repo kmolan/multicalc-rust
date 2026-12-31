@@ -28,7 +28,8 @@ pub(crate) struct AcceptedStep<const N: usize, T> {
 ///
 /// A trial at `NaN` or positive infinity is rejected like an uphill one, so the search backs out of
 /// a region where `f` is undefined. A trial at negative infinity is accepted, and the caller must
-/// check for it. Adds the number of trials to `evaluations`. Returns `None` if the halvings run out.
+/// check for it. Adds the number of trials to `evaluations`. If the halvings run out, returns the
+/// shortest step length tried, so the caller can tell a step too short to matter from a failure.
 pub(crate) fn backtracking_line_search<F: ScalarFnN<N>, T: Numeric, const N: usize>(
     f: &F,
     point: &[T; N],
@@ -37,21 +38,25 @@ pub(crate) fn backtracking_line_search<F: ScalarFnN<N>, T: Numeric, const N: usi
     slope: T,
     initial_length: T,
     evaluations: &mut usize,
-) -> Option<AcceptedStep<N, T>> {
+) -> Result<AcceptedStep<N, T>, T> {
     let required_slope = T::from_f64(SUFFICIENT_DECREASE) * slope;
     let mut length = initial_length;
-    for _ in 0..=MAX_HALVINGS {
+    let mut halvings = 0;
+    loop {
         let trial_point: [T; N] = core::array::from_fn(|i| point[i] + length * direction[i]);
         let trial = f.eval(&trial_point);
         *evaluations += 1;
         if trial <= value + length * required_slope {
-            return Some(AcceptedStep {
+            return Ok(AcceptedStep {
                 length,
                 point: trial_point,
                 value: trial,
             });
         }
+        if halvings == MAX_HALVINGS {
+            return Err(length);
+        }
         length *= T::HALF;
+        halvings += 1;
     }
-    None
 }

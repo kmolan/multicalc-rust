@@ -711,6 +711,21 @@ fn gd_does_not_bounce_across_the_valley() {
 }
 
 #[test]
+fn gd_stops_where_the_objective_rounds_to_its_minimum() {
+    // x^2 - 2x + 1 rounds to exactly 0 within about 1e-8 of x = 1, where the gradient is not yet
+    // zero, so no trial step can lower f.
+    let quadratic =
+        scalar_fn!(|point: &[f64; 1]| point[0] * point[0] - constant(2.0) * point[0] + S::ONE);
+    for start in [-100.0, -3.0, 0.0, 0.5, 1.5, 2.0, 10.0, 1e3] {
+        let report = GradientDescent::new()
+            .minimize(&quadratic, &[start])
+            .unwrap_or_else(|error| panic!("start {start}: {error:?}"));
+        assert!((report.solution[0] - 1.0).abs() < 1e-7, "{report:?}");
+        assert_eq!(report.objective_function, 0.0, "{report:?}");
+    }
+}
+
+#[test]
 fn gd_stops_at_once_on_a_stationary_start() {
     let report = GradientDescent::new()
         .minimize(&WeightedSumOfSquares, &[0.0, 0.0])

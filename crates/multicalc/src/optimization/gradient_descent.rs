@@ -112,7 +112,7 @@ impl<D: DerivatorMultiVariable> GradientDescent<D> {
     /// non-finite at an iterate, which is also how an objective with no lower bound can end,
     /// [`Diff`](SolveError::Diff) if the derivator fails, or
     /// [`DidNotConverge`](SolveError::DidNotConverge) if the iteration budget runs out or the line
-    /// search finds no acceptable step.
+    /// search finds no acceptable step, even among steps longer than `xtol`.
     pub fn minimize<F: ScalarFnN<N>, const N: usize>(
         &self,
         f: &F,
@@ -173,7 +173,7 @@ impl<D: DerivatorMultiVariable> GradientDescent<D> {
                 ));
             }
 
-            let Some(step) = backtracking_line_search(
+            let step = match backtracking_line_search(
                 f,
                 &x,
                 value,
@@ -181,8 +181,19 @@ impl<D: DerivatorMultiVariable> GradientDescent<D> {
                 slope,
                 step_length,
                 &mut evaluations,
-            ) else {
-                break;
+            ) {
+                Ok(step) => step,
+                // Not even a negligible step lowers f, as where f rounds to its minimum value, so
+                // x is already as close as the step tolerance asks.
+                Err(shortest) if shortest * gradient_norm <= self.xtol * enorm(&x) => {
+                    return Ok(scalar_report(
+                        x,
+                        value,
+                        evaluations,
+                        TerminationReason::Xtol,
+                    ));
+                }
+                Err(_) => break,
             };
             if !step.value.is_finite() {
                 return Err(SolveError::NonFinite);

@@ -91,5 +91,7 @@ fn line_search_gives_up_when_every_trial_is_nan() {
     let root = scalar_fn!(|point: &[f64; 1]| point[0].sqrt());
     let mut evaluations = 0;
     let step = backtracking_line_search(&root, &[0.0], 0.0, &[-1.0], -1.0, 1.0, &mut evaluations);
-    assert!(step.is_none());
+    // It reports the shortest length it tried, after 60 halvings.
+    assert_eq!(step.unwrap_err(), 0.5_f64.powi(60));
+    assert_eq!(evaluations, 61);
 }
