@@ -5,11 +5,11 @@ use multicalc::numerical_derivative::AutoDiffMulti;
 use multicalc::numerical_derivative::FiniteDifferenceMulti;
 use multicalc::numerical_derivative::Jacobian;
 use multicalc::optimization::{
-    GaussNewton, LevenbergMarquardt, MinimizationReport, TerminationReason,
+    GaussNewton, GradientDescent, LevenbergMarquardt, MinimizationReport, TerminationReason,
 };
-use multicalc::scalar::{Numeric, VectorFn, constant};
-use multicalc::scalar_fn_vec;
-use multicalc_testkit::problems::Rosenbrock;
+use multicalc::scalar::{Numeric, ScalarFnN, VectorFn, constant};
+use multicalc::{scalar_fn, scalar_fn_vec};
+use multicalc_testkit::problems::{Rosenbrock, RosenbrockObjective, WeightedSumOfSquares};
 
 // ----- Levenberg-Marquardt solver -----
 
@@ -614,4 +614,225 @@ fn covariance_of_a_rank_deficient_fit_is_singular() {
         .unwrap();
     assert_eq!(report.try_covariance(), Err(LinalgError::Singular));
     assert_eq!(report.try_unscaled_covariance(), Err(LinalgError::Singular));
+}
+
+// ----- Gradient descent -----
+
+#[test]
+fn gd_converges_on_a_well_conditioned_quadratic() {
+    let start = [3.0, -2.0, 1.0, 0.5, -4.0];
+    let report = GradientDescent::new()
+        .minimize(&WeightedSumOfSquares, &start)
+        .unwrap();
+    // The minimum value is 0, where the gradient test holds only at a zero gradient.
+    assert_eq!(report.termination, TerminationReason::Xtol);
+    for coordinate in report.solution {
+        assert!(coordinate.abs() < 1e-12, "{report:?}");
+    }
+    let objective: f64 = WeightedSumOfSquares.eval(&report.solution);
+    assert_eq!(report.objective_function, objective);
+}
+
+#[test]
+fn gd_converges_on_a_well_conditioned_quadratic_f32() {
+    let start = [3.0_f32, -2.0, 1.0, 0.5, -4.0];
+    let report = GradientDescent::<AutoDiffMulti<f32>>::default()
+        .minimize(&WeightedSumOfSquares, &start)
+        .unwrap();
+    for coordinate in report.solution {
+        assert!(coordinate.abs() < 1e-4, "{report:?}");
+    }
+}
+
+#[test]
+fn gd_finds_a_minimum_with_a_nonzero_value() {
+    // (x - 1)^2 + 2(y + 3)^2 + 5: near the minimum the decrease drops below the rounding of 5.
+    let objective = scalar_fn!(|point: &[f64; 2]| {
+        let first = constant(-1.0) + point[0];
+        let second = constant(3.0) + point[1];
+        constant(5.0) + (first * first + constant(2.0) * second * second)
+    });
+    let report = GradientDescent::new()
+        .minimize(&objective, &[10.0, 10.0])
+        .unwrap();
+    assert!((report.solution[0] - 1.0).abs() < 1e-6, "{report:?}");
+    assert!((report.solution[1] + 3.0).abs() < 1e-6, "{report:?}");
+    assert!((report.objective_function - 5.0).abs() < 1e-12);
+}
+
+#[test]
+fn gd_does_not_depend_on_the_units_of_the_objective() {
+    // Powers of two scale the objective without rounding, so the iterates stay the same.
+    struct Scaled(f64);
+    impl ScalarFnN<3> for Scaled {
+        fn eval<S: Numeric>(&self, point: &[S; 3]) -> S {
+            S::from_f64(self.0) * WeightedSumOfSquares.eval(point)
+        }
+    }
+    let start = [3.0, -2.0, 1.0];
+    let unscaled = GradientDescent::new()
+        .minimize(&Scaled(1.0), &start)
+        .unwrap();
+    for exponent in [-60, -20, 20, 60] {
+        let scaled = GradientDescent::new()
+            .minimize(&Scaled(2.0_f64.powi(exponent)), &start)
+            .unwrap();
+        assert_eq!(scaled.solution, unscaled.solution);
+        assert_eq!(scaled.evaluations, unscaled.evaluations);
+    }
+}
+
+#[test]
+fn gd_backtracks_out_of_a_non_finite_region() {
+    // x - ln(x) is not finite for x <= 0, where the first trial step from 20 lands.
+    let barrier = scalar_fn!(|point: &[f64; 1]| point[0] - point[0].log());
+    for start in [0.05, 20.0] {
+        let report = GradientDescent::new().minimize(&barrier, &[start]).unwrap();
+        assert!((report.solution[0] - 1.0).abs() < 1e-6, "{report:?}");
+    }
+}
+
+#[test]
+fn gd_accepts_a_finite_difference_backend() {
+    let report = GradientDescent::from_derivator(FiniteDifferenceMulti::<f64>::default())
+        .minimize(&WeightedSumOfSquares, &[3.0, -2.0, 1.0])
+        .unwrap();
+    for coordinate in report.solution {
+        assert!(coordinate.abs() < 1e-6, "{report:?}");
+    }
+}
+
+#[test]
+fn gd_does_not_bounce_across_the_valley() {
+    // A line search that accepts any small decrease settles near twice the exact step here, and
+    // takes well over a hundred evaluations.
+    let parabola = scalar_fn!(|point: &[f64; 1]| constant(1.7) * point[0] * point[0]);
+    let report = GradientDescent::new().minimize(&parabola, &[0.3]).unwrap();
+    assert!(report.evaluations < 100, "{report:?}");
+}
+
+#[test]
+fn gd_stops_where_the_objective_rounds_to_its_minimum() {
+    // x^2 - 2x + 1 rounds to exactly 0 within about 1e-8 of x = 1, where the gradient is not yet
+    // zero, so no trial step can lower f.
+    let quadratic =
+        scalar_fn!(|point: &[f64; 1]| point[0] * point[0] - constant(2.0) * point[0] + S::ONE);
+    for start in [-100.0, -3.0, 0.0, 0.5, 1.5, 2.0, 10.0, 1e3] {
+        let report = GradientDescent::new()
+            .minimize(&quadratic, &[start])
+            .unwrap_or_else(|error| panic!("start {start}: {error:?}"));
+        assert!((report.solution[0] - 1.0).abs() < 1e-7, "{report:?}");
+        assert_eq!(report.objective_function, 0.0, "{report:?}");
+    }
+}
+
+#[test]
+fn gd_stops_where_the_objective_rounds_to_its_minimum_near_the_origin() {
+    // 1 - cos(x) rounds to exactly 0 at x = 1e-8, where the step tolerance must not shrink with x.
+    let objective = scalar_fn!(|point: &[f64; 1]| S::ONE - point[0].cos());
+    let report = GradientDescent::new()
+        .minimize(&objective, &[1e-8])
+        .unwrap();
+    assert_eq!(report.termination, TerminationReason::Xtol);
+    assert_eq!(report.solution, [1e-8]);
+    assert_eq!(report.objective_function, 0.0);
+}
+
+#[test]
+fn gd_does_not_stop_early_from_a_steep_start() {
+    // exp(x) - x has its minimum 1 at x = 0. Its gradient at the start is so large that a tolerance
+    // relative to it is met far from the minimum.
+    let objective = scalar_fn!(|point: &[f64; 1]| point[0].exp() - point[0]);
+    let report = GradientDescent::new()
+        .minimize(&objective, &[50.0])
+        .unwrap();
+    assert!(report.solution[0].abs() < 1e-6, "{report:?}");
+    assert!(
+        (report.objective_function - 1.0).abs() < 1e-12,
+        "{report:?}"
+    );
+}
+
+#[test]
+fn gd_does_not_stop_early_from_a_steep_start_f32() {
+    let objective = scalar_fn!(|point: &[f64; 1]| point[0].exp() - point[0]);
+    let report = GradientDescent::<AutoDiffMulti<f32>>::default()
+        .minimize(&objective, &[20.0])
+        .unwrap();
+    assert!(report.solution[0].abs() < 1e-2, "{report:?}");
+}
+
+#[test]
+fn gd_stops_at_once_on_a_stationary_start() {
+    let report = GradientDescent::new()
+        .minimize(&WeightedSumOfSquares, &[0.0, 0.0])
+        .unwrap();
+    assert_eq!(report.termination, TerminationReason::Gtol);
+    assert_eq!(report.solution, [0.0, 0.0]);
+    assert_eq!(report.evaluations, 1);
+}
+
+#[test]
+fn gd_reports_non_finite() {
+    // Infinite at the start.
+    let reciprocal = scalar_fn!(|point: &[f64; 1]| constant(1.0) / point[0]);
+    let result = GradientDescent::new().minimize(&reciprocal, &[0.0]);
+    assert!(matches!(result, Err(SolveError::NonFinite)));
+
+    // Finite at the start, but the gradient is infinite.
+    let root = scalar_fn!(|point: &[f64; 1]| point[0].sqrt());
+    let result = GradientDescent::new().minimize(&root, &[0.0]);
+    assert!(matches!(result, Err(SolveError::NonFinite)));
+
+    // Unbounded below: the steps grow until the objective reaches negative infinity.
+    let cubic = scalar_fn!(|point: &[f64; 1]| point[0] * point[0] * point[0]);
+    let result = GradientDescent::new().minimize(&cubic, &[-1.0]);
+    assert!(matches!(result, Err(SolveError::NonFinite)));
+
+    // Here the point itself overflows too, which must not pass for a negligible relative step.
+    let line = scalar_fn!(|point: &[f64; 1]| point[0]);
+    let result = GradientDescent::new()
+        .with_patience(2000)
+        .minimize(&line, &[0.0]);
+    assert!(matches!(result, Err(SolveError::NonFinite)));
+}
+
+#[test]
+fn gd_reports_did_not_converge() {
+    // Steepest descent crawls along the Rosenbrock valley.
+    let result = GradientDescent::new()
+        .with_patience(20)
+        .minimize(&RosenbrockObjective, &[-1.2, 1.0]);
+    assert!(matches!(result, Err(SolveError::DidNotConverge { .. })));
+}
+
+#[test]
+fn gd_report_has_no_covariance() {
+    // A scalar objective has no residuals to estimate a covariance from.
+    let report = GradientDescent::new()
+        .minimize(&WeightedSumOfSquares, &[1.0, 1.0])
+        .unwrap();
+    assert_eq!(report.try_covariance(), Err(LinalgError::Underdetermined));
+    assert_eq!(report.try_unscaled_covariance(), Err(LinalgError::Singular));
+}
+
+#[cfg(feature = "alloc")]
+#[test]
+fn gd_forward_and_reverse_gradients_give_the_same_iterates() {
+    // Each looser step tolerance stops the solver at an earlier iterate.
+    let start = [3.0, -2.0, 1.0, 0.5, -4.0];
+    let mut evaluations = 0;
+    for exponent in 1..=14 {
+        let solver = GradientDescent::new().with_xtol(10.0_f64.powi(-exponent));
+        let forward = solver.minimize(&WeightedSumOfSquares, &start).unwrap();
+        let reverse = solver
+            .minimize_reverse_mode(&WeightedSumOfSquares, &start)
+            .unwrap();
+        assert_eq!(forward.solution, reverse.solution);
+        assert_eq!(forward.objective_function, reverse.objective_function);
+        assert_eq!(forward.evaluations, reverse.evaluations);
+        assert_eq!(forward.termination, reverse.termination);
+        assert!(forward.evaluations > evaluations);
+        evaluations = forward.evaluations;
+    }
 }

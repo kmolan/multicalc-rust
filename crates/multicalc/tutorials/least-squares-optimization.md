@@ -40,7 +40,32 @@ assert!(covariance[(0, 0)].sqrt() < 1e-6);
 `try_covariance` estimates the noise from the residuals, so it needs more residuals than parameters.
 If the residuals are already divided by their standard deviations, use `try_unscaled_covariance`.
 
-`GaussNewton` has the same API. For a linear least-squares fit, use the QR factorization from
+`GaussNewton` has the same API.
+
+`GradientDescent` minimizes a plain scalar objective, a `scalar_fn!` function that is not a sum of
+squared residuals. A backtracking line search sets each step, so there is no learning rate to tune.
+It converges linearly, so it is slow on badly conditioned objectives.
+
+```rust
+use multicalc::GradientDescent;
+use multicalc::constant;
+use multicalc::scalar_fn;
+
+// Track a target of 2 at a small cost on the effort: (x + y - 2)^2 + 0.5*(x^2 + y^2).
+let cost = scalar_fn!(|v: &[f64; 2]| {
+    let miss = constant(-2.0) + v[0] + v[1];
+    miss * miss + constant(0.5) * (v[0] * v[0] + v[1] * v[1])
+});
+let report = GradientDescent::new().minimize(&cost, &[0.0, 0.0]).unwrap();
+assert!((report.solution[0] - 0.8).abs() < 1e-6);
+assert!((report.solution[1] - 0.8).abs() < 1e-6);
+```
+
+The gradient takes one forward-mode pass per variable. For an objective of many variables,
+`minimize_reverse_mode` (`alloc` feature) takes one reverse-mode pass instead. The report has no
+residuals behind it, so its covariance methods return an error.
+
+For a linear least-squares fit, use the QR factorization from
 [Linear algebra](linear-algebra.md).
 
 Errors: the solvers return [`SolveError`](error-handling.md): `DidNotConverge { iters }`,

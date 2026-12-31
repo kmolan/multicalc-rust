@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `GradientDescent` minimizes a scalar objective `f: Rⁿ → R` with a backtracking (Armijo) line
+  search, so there is no learning rate to tune. The gradient is forward-mode autodiff by default;
+  with the `alloc` feature, `GradientDescent::minimize_reverse_mode` uses one reverse-mode pass
+  instead (#401).
 - `MinimizationReport::try_covariance` and `MinimizationReport::try_unscaled_covariance` return the
   parameter covariance `s²·(JᵀJ)⁻¹` and `(JᵀJ)⁻¹` after a `LevenbergMarquardt` or `GaussNewton` fit,
   so a curve fit can say how well the data determine each parameter (#218).

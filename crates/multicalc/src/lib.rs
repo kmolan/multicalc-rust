@@ -160,8 +160,11 @@ pub use estimation::{BeamModel, InitialParticleCloud, LikelihoodFieldModel, Mont
 /// Seedable pseudo-random generator and the trait its uniform and normal draws come from.
 pub use random::{Pcg32, RandomSource};
 
-/// The Levenberg-Marquardt and Gauss-Newton least-squares solvers and their result types.
-pub use optimization::{GaussNewton, LevenbergMarquardt, MinimizationReport, TerminationReason};
+/// The Levenberg-Marquardt and Gauss-Newton least-squares solvers, gradient descent for scalar
+/// objectives, and their result types.
+pub use optimization::{
+    GaussNewton, GradientDescent, LevenbergMarquardt, MinimizationReport, TerminationReason,
+};
 
 /// Bracketed and Newton root finders for scalar equations and square systems.
 pub use root_finding::{
