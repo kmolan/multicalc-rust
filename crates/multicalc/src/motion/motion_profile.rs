@@ -512,7 +512,7 @@ impl<T: Numeric> MotionProfilePlanner<T> {
     /// The time-optimal profile for this displacement.
     ///
     /// A negative displacement moves the other way; zero gives a profile of zero duration. Returns
-    /// [`MotionError::NonFinite`] for a displacement that is not finite, and
+    /// [`MotionError::NonFinite`] for a displacement that is not finite or a profile that overflows, and
     /// [`MotionError::JerkLimitRequired`] for [`ProfileStrategy::JerkLimited`] against limits with
     /// no jerk bound.
     pub fn plan(&self, distance: T) -> Result<MotionProfile<T>, MotionError> {
