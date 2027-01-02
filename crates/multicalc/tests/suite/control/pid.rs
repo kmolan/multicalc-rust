@@ -76,6 +76,28 @@ fn conditional_integration_bounds_the_integral() {
 }
 
 #[test]
+fn negative_gains_mirror_positive_gains() {
+    // A reverse-acting loop, such as cooling, where more output lowers the measurement. Flipping
+    // every gain must flip the output and the integral, saturated or not.
+    let build = |sign: f64| {
+        Pid::new(sign * 1.0, sign * 5.0, sign * 0.1, 0.01)
+            .unwrap()
+            .with_output_limits(-1.0, 1.0)
+            .unwrap()
+    };
+    let mut direct = build(1.0);
+    let mut reverse = build(-1.0);
+    for setpoint in [1000.0, 0.5, -1000.0, 0.2] {
+        for _ in 0..1000 {
+            let output = direct.update(setpoint, 0.0);
+            assert_eq!(reverse.update(setpoint, 0.0), -output);
+            assert_eq!(reverse.integral(), -direct.integral());
+        }
+    }
+    assert!(reverse.integral().abs() <= 1.1);
+}
+
+#[test]
 fn zero_gains_give_zero_command() {
     let proportional_gain = 0.0_f64;
     let integral_gain = 0.0;
