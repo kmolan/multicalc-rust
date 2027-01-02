@@ -72,6 +72,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `NaN`.
 - `durations_from_average_speed` returns `MotionError::NonFinite` when finite inputs overflow the
   computed segment duration, instead of succeeding with an infinite duration.
+- `FollowTheGap` no longer stops for obstacles behind the robot when the scan covers more than half a
+  turn. A gap wider than that was measured across the back of the robot and read as too narrow.
 - `GridGeometry::cell_of` returns `None` for a NaN coordinate, not cell `(0, 0)`, so a NaN point no
   longer reads or marks that cell.
 - **`Hessian` no longer marks entries with NaN.** `Hessian::evaluate` computes each entry of the
