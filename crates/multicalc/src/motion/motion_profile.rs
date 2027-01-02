@@ -148,6 +148,20 @@ pub struct MotionProfile<T: Numeric = f64> {
 }
 
 impl<T: Numeric> MotionProfile<T> {
+    /// Whether every stored phase and aggregate value is finite.
+    #[must_use]
+    fn is_finite(&self) -> bool {
+        self.duration.is_finite()
+            && self.distance.is_finite()
+            && self.phases.iter().all(|phase| {
+                phase.duration.is_finite()
+                    && phase.jerk.is_finite()
+                    && phase.start_position.is_finite()
+                    && phase.start_velocity.is_finite()
+                    && phase.start_acceleration.is_finite()
+            })
+    }
+
     /// Integrates a phase schedule forward from rest into stored phases.
     ///
     /// `accelerations` holds each phase's initial acceleration: the source of the trapezoid's step
@@ -498,7 +512,7 @@ impl<T: Numeric> MotionProfilePlanner<T> {
     /// The time-optimal profile for this displacement.
     ///
     /// A negative displacement moves the other way; zero gives a profile of zero duration. Returns
-    /// [`MotionError::NonFinite`] for a displacement that is not finite, and
+    /// [`MotionError::NonFinite`] for a displacement that is not finite or a profile that overflows, and
     /// [`MotionError::JerkLimitRequired`] for [`ProfileStrategy::JerkLimited`] against limits with
     /// no jerk bound.
     pub fn plan(&self, distance: T) -> Result<MotionProfile<T>, MotionError> {
@@ -509,7 +523,7 @@ impl<T: Numeric> MotionProfilePlanner<T> {
         let magnitude = distance.abs();
         let sign = if distance < T::ZERO { -T::ONE } else { T::ONE };
 
-        match (self.strategy, self.limits.jerk()) {
+        let profile = match (self.strategy, self.limits.jerk()) {
             (ProfileStrategy::JerkLimited, None) => Err(MotionError::JerkLimitRequired),
             (ProfileStrategy::Trapezoidal, _) | (ProfileStrategy::Automatic, None) => {
                 Ok(plan_trapezoidal(magnitude, &self.limits, sign))
@@ -517,7 +531,12 @@ impl<T: Numeric> MotionProfilePlanner<T> {
             (ProfileStrategy::Automatic | ProfileStrategy::JerkLimited, Some(jerk_limit)) => {
                 Ok(plan_jerk_limited(magnitude, &self.limits, jerk_limit, sign))
             }
+        }?;
+
+        if !profile.is_finite() {
+            return Err(MotionError::NonFinite);
         }
+        Ok(profile)
     }
 }
 

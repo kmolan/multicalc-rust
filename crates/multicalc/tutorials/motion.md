@@ -185,7 +185,7 @@ assert!((end.position[0] - 1.0).abs() < 1e-12);
 assert!((end.position[1] - 1.0).abs() < 1e-12);
 ```
 
-`plan` returns `MotionError::NonFinite` for a non-finite distance, and
+`plan` returns `MotionError::NonFinite` for a non-finite distance or a profile that overflows, and
 `MotionError::JerkLimitRequired` for `ProfileStrategy::JerkLimited` with no jerk limit. `state_at`
 returns `MotionError::NonFinite` for a non-finite time. `try_from_profiles_over` returns
 `MotionError::DurationNotPositive` for a duration that is zero, negative or not finite.
