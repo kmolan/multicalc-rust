@@ -67,6 +67,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `Pid` with negative gains no longer winds up. The integral was held by the sign of the error, so a
+  reverse-acting loop kept integrating past the output limit, and held the integral on the way back.
 - `MotionProfilePlanner::plan` returns `MotionError::NonFinite` when finite displacement and limits
   overflow a phase or the resulting profile, instead of returning a profile containing `inf` or
   `NaN`.
