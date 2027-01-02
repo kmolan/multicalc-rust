@@ -108,6 +108,29 @@ fn gap_narrower_than_the_chassis_is_rejected() {
 }
 
 #[test]
+fn obstacles_behind_do_not_narrow_the_gap_ahead() {
+    // Everything ahead is clear. The only obstacles are at the two ends of the scan, and the wider
+    // the scan, the further behind the robot they are.
+    let mut ranges = [4.0; 31];
+    ranges[0] = 0.3;
+    ranges[30] = 0.3;
+    for degrees in [170.0_f64, 180.0, 200.0, 240.0, 270.0, 330.0, 360.0] {
+        let follower: FollowTheGap<31, f64> =
+            FollowTheGap::try_new(degrees.to_radians(), 4.0, 0.5, 0.5, 0.4).unwrap();
+        let output = follower.compute(&ranges, 0.0).unwrap();
+        assert!(!output.is_blocked(), "blocked at {degrees} degrees");
+        assert!(output.heading().abs() < 1e-12);
+        assert!((output.body_twist().linear() - 0.4).abs() < 1e-12);
+    }
+    // Squeezed between two walls closer together than the chassis, it still stops.
+    ranges[0] = 0.2;
+    ranges[30] = 0.2;
+    let follower: FollowTheGap<31, f64> =
+        FollowTheGap::try_new(1.5 * PI, 4.0, 0.5, 0.5, 0.4).unwrap();
+    assert!(follower.compute(&ranges, 0.0).unwrap().is_blocked());
+}
+
+#[test]
 fn dropped_beams_read_as_free_space() {
     let mut ranges = [4.0; 31];
     ranges[3] = f64::NAN;

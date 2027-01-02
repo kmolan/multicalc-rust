@@ -455,7 +455,10 @@ impl<const BEAMS: usize, T: Numeric> FollowTheGap<BEAMS, T> {
         let after = end.checked_add(1).filter(|&index| index < BEAMS)?;
         let range_a = self.sanitized_range(beam_ranges, before);
         let range_b = self.sanitized_range(beam_ranges, after);
-        let separation = self.beam_angle_unchecked(after) - self.beam_angle_unchecked(before);
+        // Past half a turn the line between the obstacles runs behind the robot and shrinks as the
+        // gap opens up. The robot already stands between them, so the angle is held at half a turn.
+        let separation =
+            (self.beam_angle_unchecked(after) - self.beam_angle_unchecked(before)).min(T::PI);
         let squared =
             range_a * range_a + range_b * range_b - T::TWO * range_a * range_b * separation.cos();
         // A very thin triangle can round to a tiny negative here, which would make `sqrt` NaN.
